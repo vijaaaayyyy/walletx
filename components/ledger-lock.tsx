@@ -56,10 +56,11 @@ export function LedgerGate({ children }: { children: ReactNode }) {
     setError('')
     try {
       const result = await access.unlock(password)
-      if (result === 'invalid') setError('Incorrect ledger password.')
-      if (result === 'unconfigured') setError('The site owner must configure LEDGER_PASSWORD with at least 12 characters.')
+      if (result === 'invalid') setError('Incorrect ledger PIN or password.')
+      if (result === 'unconfigured') setError('Ledger disabled. Set LEDGER_PASSWORD in this Vercel environment and redeploy. For localhost, set it in .env.local and restart.')
+      if (result === 'misconfigured') setError('Set LEDGER_PASSWORD to six digits and redeploy. Keep leading zeros.')
     } catch {
-      setError('Unable to check the password. Please try again.')
+      setError('The server could not check the PIN. Refresh this page to load the latest deployment and try again.')
     } finally {
       setBusy(false)
     }
@@ -78,9 +79,9 @@ export function LedgerGate({ children }: { children: ReactNode }) {
   return (
     <form method="post" onSubmit={submit} className="mt-3 space-y-3 rounded-2xl bg-fill p-4">
       <p className="flex items-center gap-2 font-semibold"><LockKeyhole size={17} /> Ledger locked</p>
-      <p className="text-sm text-muted-foreground">Unlock all ledger records, hashes and JSON in this tab for 60 seconds.</p>
+      <p className="text-sm text-muted-foreground">Enter the site owner’s ledger PIN or existing password to show hashes and JSON for 60 seconds. The vault has a separate PIN.</p>
       <div className="flex flex-wrap gap-2">
-        <input required type="password" name="password" aria-label="Ledger password" placeholder="Ledger password"
+        <input required type="password" name="password" aria-label="Ledger password" placeholder="6-digit ledger PIN" inputMode="numeric"
           autoComplete="off" disabled={busy} className="h-11 min-w-0 flex-[1_1_180px] rounded-xl bg-surface px-3 text-base focus:outline-brand" />
         <button disabled={busy} className="h-11 rounded-xl bg-brand px-4 text-sm font-semibold text-brand-foreground">
           {busy ? 'Checking…' : 'Unlock ledger'}

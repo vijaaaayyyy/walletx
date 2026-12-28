@@ -77,7 +77,12 @@ export function PrivateWallet() {
     }
   }, [open, lock])
 
-  if (failed) return <p role="alert" className="p-6">Wallet storage is unavailable or damaged. Check browser storage permissions and reload.</p>
+  if (failed) return (
+    <div className="mx-auto max-w-md space-y-3 p-6">
+      <p role="alert">Vault storage could not be read. Enable site storage and reload. Do not clear site data, as that deletes your vault.</p>
+      <button className={action} onClick={() => window.location.reload()}>Retry</button>
+    </div>
+  )
   if (raw === undefined) return <p role="status" className="p-6">Opening wallet…</p>
 
   const creating = raw === null
@@ -96,17 +101,28 @@ export function PrivateWallet() {
     setBusy(true)
     setError('')
     try {
-      if (!crypto.subtle || !navigator.locks) {
-        setError('Use a modern browser on HTTPS or localhost.')
+      if (!window.isSecureContext || !crypto.subtle || !navigator.locks) {
+        setError('Open the HTTPS deployment directly in a modern browser, outside an embedded preview, or use localhost.')
         return
       }
       let next: Session
       if (creating || changing) {
-        if (get('password') !== get('confirm')) {
-          setError('Passwords do not match.')
+        if (!/^[0-9]{6}$/.test(get('password'))) {
+          setError('Enter exactly six digits.')
           return
         }
-        if (changing && raw !== null) await unlock(get('current'), raw)
+        if (get('password') !== get('confirm')) {
+          setError('PINs do not match.')
+          return
+        }
+        if (changing && raw !== null) {
+          try {
+            await unlock(get('current'), raw)
+          } catch {
+            if (active()) setError('Incorrect current PIN or password.')
+            return
+          }
+        }
         next = await createSession(get('password'), session?.data ?? { entries: [], hidden: [] })
       } else if (!session) {
         next = await unlock(get('password'), raw)
@@ -131,9 +147,14 @@ export function PrivateWallet() {
       setSession(next)
       setQuery('')
       setMode('browse')
-    } catch {
-      if (active()) setError(!session && !creating ? 'Incorrect password or damaged vault.' :
-        'Could not save. Check your password and browser storage, then reopen the vault.')
+    } catch (err) {
+      if (!active()) return
+      if (err instanceof DOMException && ['SecurityError', 'QuotaExceededError'].includes(err.name)) {
+        setError('Browser storage is blocked or full. Enable site storage without deleting the vault.')
+        return
+      }
+      setError(!session && !creating ? 'Incorrect vault PIN or password, or damaged vault.' :
+        'Could not save. Check site storage permissions and available space, then reopen the vault.')
     } finally {
       if (active()) setBusy(false)
     }
@@ -177,19 +198,22 @@ export function PrivateWallet() {
                   ))}
                 </ul>
                 {!results.length && <p>{query ? 'No matches' : 'Your vault is empty.'}</p>}
-                <button className="py-2 font-medium text-brand-ink" onClick={() => setMode('password')}>Change password</button>
+                <button className="py-2 font-medium text-brand-ink" onClick={() => setMode('password')}>Change PIN</button>
               </>
             ) : (
               <form onSubmit={submit} autoComplete="off">
                 <fieldset disabled={busy} className="min-w-0 space-y-3">
                   {passwordForm ? (
                     <>
-                      {(creating || changing) && <p className="rounded-xl bg-fill p-3">Use a unique passphrase of at least 12 characters. There is no recovery if you forget it or clear site data. Use fictional demo data only.</p>}
-                      {changing && <input required className={field} name="current" type="password" autoComplete="current-password" placeholder="Current password" aria-label="Current password" />}
-                      <input required className={field} type="password" name="password" minLength={12}
+                      {(creating || changing) && <p className="rounded-xl bg-fill p-3">Choose a six-digit vault PIN. Use fictional data only. Short PINs are weak and there is no recovery if you forget yours or clear browser data.</p>}
+                      {!creating && !changing && <p>Enter your vault PIN or previous password. Use Change PIN after unlocking to switch to six digits.</p>}
+                      {changing && <input required className={field} name="current" type="password" autoComplete="current-password" placeholder="Current PIN or old password" aria-label="Current password" />}
+                      <input required className={field} type="password" name="password" inputMode={creating || changing ? 'numeric' : undefined}
+                        pattern={creating || changing ? '[0-9]{6}' : undefined}
+                        title={creating || changing ? 'Enter exactly six digits' : undefined}
                         autoComplete={creating || changing ? 'new-password' : 'current-password'}
-                        aria-label="Vault password" placeholder={creating || changing ? 'New password' : 'Vault password'} />
-                      {(creating || changing) && <input required className={field} type="password" name="confirm" autoComplete="new-password" placeholder="Confirm password" aria-label="Confirm password" />}
+                        aria-label="Vault password" placeholder={creating || changing ? 'New 6-digit PIN' : 'Vault PIN or old password'} />
+                      {(creating || changing) && <input required className={field} type="password" name="confirm" autoComplete="new-password" inputMode="numeric" placeholder="Confirm PIN" aria-label="Confirm PIN" />}
                     </>
                   ) : mode === 'samples' ? (
                     <>
@@ -211,7 +235,7 @@ export function PrivateWallet() {
                     </>
                   )}
                   <div className="flex gap-3">
-                    <button className={action}>{busy ? 'Working…' : creating ? 'Create vault' : !session ? 'Unlock vault' : changing ? 'Update password' : 'Save'}</button>
+                    <button className={action}>{busy ? 'Working…' : creating ? 'Create vault' : !session ? 'Unlock vault' : changing ? 'Update PIN' : 'Save'}</button>
                     {session && <button type="button" onClick={() => { setMode('browse'); setError('') }}>Cancel</button>}
                   </div>
                 </fieldset>
