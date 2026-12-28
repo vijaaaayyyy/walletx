@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Tabs } from '@base-ui/react/tabs'
 import { formatMoney, formatSignedAmount, type Transaction } from '@/lib/data'
 import type { ChainBlock } from '@/lib/ledger'
@@ -128,38 +129,61 @@ export function TransactionRow({
 
       <div id={`tx-panel-${tx.id}`} hidden={!expanded} className="border-t border-hairline px-3.5 pb-4 pt-3">
         {expanded ? (
-          <Tabs.Root
-            defaultValue={groverOpen ? 'Grover' : 'Details'}
-            onValueChange={(value) => {
-              if ((value === 'Grover') !== groverOpen) onToggleGrover(tx.id)
-            }}
-          >
-            <Tabs.List
-              aria-label={`Transaction ${tx.id}`}
-              className="mb-3 grid grid-cols-3 rounded-xl bg-fill p-1"
-            >
-              {['Details', 'Ledger', 'Grover'].map((tab) => (
-                <Tabs.Tab
-                  key={tab}
-                  value={tab}
-                  className="min-h-10 rounded-lg text-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-brand data-active:bg-surface data-active:text-brand-ink data-active:shadow-sm"
-                >
-                  {tab}
-                </Tabs.Tab>
-              ))}
-            </Tabs.List>
-            <Tabs.Panel value="Details">
-              <TransactionDetails tx={tx} />
-            </Tabs.Panel>
-            <Tabs.Panel value="Ledger">
-              <TransactionLedger tx={tx} slot={slot} record={record} />
-            </Tabs.Panel>
-            <Tabs.Panel value="Grover">
-              {groverOpen && <GroverPanel tx={tx} slot={slot} totalTxs={totalTxs} />}
-            </Tabs.Panel>
-          </Tabs.Root>
+          <TransactionTabs
+            tx={tx}
+            slot={slot}
+            totalTxs={totalTxs}
+            record={record}
+            groverOpen={groverOpen}
+            onToggleGrover={onToggleGrover}
+          />
         ) : null}
       </div>
     </article>
+  )
+}
+
+function TransactionTabs({
+  tx,
+  slot,
+  totalTxs,
+  record,
+  groverOpen,
+  onToggleGrover,
+}: Pick<TransactionRowProps, 'tx' | 'slot' | 'totalTxs' | 'record' | 'groverOpen' | 'onToggleGrover'>) {
+  const [section, setSection] = useState<'Details' | 'Ledger'>('Details')
+
+  return (
+    <Tabs.Root
+      value={groverOpen ? 'Grover' : section}
+      onValueChange={(value) => {
+        if (value === 'Ledger' || value === 'Details') setSection(value)
+        if ((value === 'Grover') !== groverOpen) onToggleGrover(tx.id)
+      }}
+    >
+      <Tabs.List
+        aria-label={`Transaction ${tx.id}`}
+        className="mb-3 grid grid-cols-3 rounded-xl bg-fill p-1"
+      >
+        {['Details', 'Ledger', 'Grover'].map((tab) => (
+          <Tabs.Tab
+            key={tab}
+            value={tab}
+            className="min-h-10 rounded-lg text-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-brand data-active:bg-surface data-active:text-brand-ink data-active:shadow-sm"
+          >
+            {tab}
+          </Tabs.Tab>
+        ))}
+      </Tabs.List>
+      <Tabs.Panel value="Details">
+        <TransactionDetails tx={tx} />
+      </Tabs.Panel>
+      <Tabs.Panel value="Ledger">
+        <TransactionLedger tx={tx} slot={slot} record={record} />
+      </Tabs.Panel>
+      <Tabs.Panel value="Grover">
+        {groverOpen && <GroverPanel tx={tx} slot={slot} totalTxs={totalTxs} />}
+      </Tabs.Panel>
+    </Tabs.Root>
   )
 }
