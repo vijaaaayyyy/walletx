@@ -77,8 +77,8 @@
   --danger: #d70015;
   --danger-soft: #fee9e7;
 
-  --highlight: #cdeae6;
-  --highlight-foreground: #07423e;
+  --highlight: #ffe48a;
+  --highlight-foreground: #402900;
 
   --card-teal: #0d8a82;
   --card-coral: #e2645b;
@@ -107,8 +107,8 @@
     --danger: #ff6961;
     --danger-soft: rgba(255, 105, 97, 0.16);
 
-    --highlight: rgba(47, 185, 174, 0.32);
-    --highlight-foreground: #d9f6f2;
+    --highlight: #805400;
+    --highlight-foreground: #fff6c9;
 
     --card-teal: #0f7a73;
     --card-coral: #c2544b;

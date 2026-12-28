@@ -8,6 +8,7 @@ import {
   SEED_TRANSACTIONS,
   filterTransactions,
   formatMoney,
+  formatDate,
   transactionTerms,
   SORT_OPTIONS,
   type Filters,
@@ -239,8 +240,8 @@ export function WalletApp() {
               </p>
               <div className="sticky top-0 z-30 -mx-4 bg-background/80 px-4 pb-2 pt-2 backdrop-blur-xl lg:mx-0 lg:rounded-2xl lg:border lg:border-hairline lg:bg-surface lg:p-4 lg:shadow-sm">
                 <div className="flex gap-2">
-                  <div className="relative min-w-0 flex-1">
-                    <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-faint" />
+                  <div className="relative min-w-0 flex-1 rounded-xl ring-1 ring-brand/40 focus-within:ring-4 focus-within:ring-brand/25">
+                    <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-brand" />
                     <input
                       ref={searchInputRef}
                       type="search"
@@ -259,7 +260,7 @@ export function WalletApp() {
                       }}
                       aria-label="Search transactions"
                       placeholder="Search by name, amount or Dec 9"
-                      className="h-11 lg:h-12 lg:ring-1 lg:ring-hairline lg:bg-background w-full min-w-0 rounded-xl bg-fill pl-10 pr-10 text-[16px] text-foreground placeholder:text-faint focus:outline-2 focus:outline-brand [&::-webkit-search-cancel-button]:hidden"
+                      className="h-11 lg:h-12  lg:bg-background w-full min-w-0 rounded-xl bg-fill pl-10 pr-10 text-[16px] text-foreground placeholder:text-faint focus:outline-2 focus:outline-brand [&::-webkit-search-cancel-button]:hidden"
                     />
                     {filters.query ? (
                       <button
@@ -315,24 +316,11 @@ export function WalletApp() {
                   >
                     {SORT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
-                  {filters.from !== filters.to ? (
-                    <button className="rounded-xl bg-brand-soft px-3 py-2 text-brand-ink" onClick={() => setSheetOpen(true)}>
-                      {filters.from || 'Start'} – {filters.to || 'End'}
-                    </button>
-                  ) : (
-                    <label className={cn("flex items-center gap-2 rounded-xl bg-fill px-3 py-2", !filters.from && "lg:hidden")}>
-                      Date
-                      <input
-                        type="date"
-                        aria-label="Transaction date"
-                        min="2026-11-01"
-                        max="2026-12-31"
-                        className="min-w-0 bg-transparent"
-                        value={filters.from}
-                        onChange={({ target }) => patchFilters({ from: target.value, to: target.value })}
-                      />
-                    </label>
-                  )}
+                  <button className="rounded-lg bg-fill px-3 py-2 text-sm font-medium hover:bg-fill-strong"
+                    aria-haspopup="dialog" onClick={() => setSheetOpen(true)}>
+                    {filters.from ? formatDate(filters.from + 'T12:00:00') : 'Select date'}
+                    {filters.from !== filters.to && (filters.to ? ' – ' + formatDate(filters.to + 'T12:00:00') : ' onwards')}
+                  </button>
                   {filters.from || filters.to ? (
                     <button className="py-2 text-brand-ink" onClick={() => patchFilters({ from: '', to: '' })}>
                       Clear date

@@ -1,10 +1,30 @@
-import { formatDate, formatMoney, formatSignedAmount, type Transaction } from '@/lib/data'
+import { formatMoney, formatSignedAmount, type Transaction } from '@/lib/data'
 import type { ChainBlock } from '@/lib/ledger'
 import { cn } from '@/lib/utils'
 import { GroverPanel } from './grover-panel'
 import { Highlight } from './highlight'
 import { BarsIcon, ChevronDownIcon, categoryIcon } from './icons'
 import { TransactionDetails } from './transaction-details'
+
+const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'short' })
+const monthName = new Intl.DateTimeFormat('en-IN', { month: 'long' })
+
+function TransactionDate({ iso, terms }: { iso: string; terms: string[] }) {
+  const date = new Date(iso)
+  const day = iso.slice(0, 10)
+  const month = monthLabel.format(date)
+  const label = `${day.slice(8)} ${month} ${day.slice(0, 4)}`
+  const matches = terms.flatMap(term => {
+    if (/^(?:\d{4})?-\d{2}-\d{2}$/.test(term) && day.endsWith(term)) {
+      return [term.startsWith('-') ? label.slice(0, -5) : label]
+    }
+    if (term === day.slice(0, 7)) return [label.slice(3)]
+    if (term === day.slice(0, 4)) return [term]
+    const name = monthName.format(date).toLowerCase()
+    return term === name || term === name.slice(0, 3) ? [month] : []
+  })
+  return <Highlight text={label} terms={matches} />
+}
 
 type TransactionRowProps = {
   tx: Transaction
@@ -29,6 +49,13 @@ export function TransactionRow({
   onToggle,
   onToggleGrover,
 }: TransactionRowProps) {
+  const amountTerms = terms.map(term =>
+    term.replace(/^₹/, '') === String(tx.amount) ? formatMoney(tx.amount) : term,
+  )
+  const metadata = [tx.category, tx.type, tx.id, tx.ref].filter(value =>
+    terms.some(term => value.toLowerCase().includes(term)),
+  )
+
   return (
     <article className={cn(tx.tampered && 'bg-danger-soft/50')}>
       <button
@@ -57,7 +84,7 @@ export function TransactionRow({
                 tx.type === 'credit' ? 'text-brand' : 'text-foreground',
               )}
             >
-              <Highlight text={formatSignedAmount(tx)} terms={terms} />
+              <Highlight text={formatSignedAmount(tx)} terms={amountTerms} />
             </span>
           </span>
 
@@ -67,7 +94,7 @@ export function TransactionRow({
 
           <span className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0 lg:text-muted-foreground mt-1 flex items-center gap-1.5 text-[12px] text-faint">
             <span className="truncate">
-              {formatDate(tx.date)}<span className="lg:hidden"> · </span>
+              <TransactionDate iso={tx.date} terms={terms} /><span className="lg:hidden"> · </span>
               <span className="lg:block lg:truncate"><Highlight text={tx.method} terms={terms} /></span>
             </span>
             {tx.tampered ? (
@@ -83,6 +110,12 @@ export function TransactionRow({
               )}
             />
           </span>
+
+          {metadata.length > 0 && (
+            <span className="mt-1 block text-xs text-muted-foreground break-all lg:col-span-3">
+              <Highlight text={metadata.join(' · ')} terms={terms} />
+            </span>
+          )}
 
           {tx.tampered ? (
             <span className="mt-1 block text-[12px] font-medium text-danger">

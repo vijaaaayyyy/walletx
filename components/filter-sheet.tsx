@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useRef, type KeyboardEvent } from 'react'
-import { SORT_OPTIONS, TYPE_OPTIONS, type Filters } from '@/lib/data'
+import { useEffect, useState, useRef, type KeyboardEvent } from 'react'
+import { cn } from "@/lib/utils"
+import { SEED_TRANSACTIONS, formatDate, SORT_OPTIONS, TYPE_OPTIONS, type Filters } from '@/lib/data'
 import { XIcon } from './icons'
 
 type FilterSheetProps = {
@@ -11,6 +12,77 @@ type FilterSheetProps = {
   onChange: (patch: Partial<Filters>) => void
   onReset: () => void
   onClose: () => void
+}
+
+const activity = new Set(SEED_TRANSACTIONS.map(tx => tx.date.slice(0, 10)))
+const months = [...new Set([...activity].map(day => day.slice(0, 7)))].sort()
+const monthTitle = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' })
+
+function DateFilter({ filters: { from, to }, onChange }: Pick<FilterSheetProps, 'filters' | 'onChange'>) {
+  const [range, setRange] = useState(from !== to)
+  const [month, setMonth] = useState((from || to).slice(0, 7) || months[months.length - 1])
+  const first = new Date(month + '-01T12:00:00')
+  const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
+  const choice = 'rounded-lg px-2 py-2 text-sm font-medium aria-pressed:bg-brand aria-pressed:text-brand-foreground'
+  const clear = () => onChange({ from: '', to: '' })
+
+  function select(day: string) {
+    if (!range) onChange({ from: day, to: day })
+    else if (!from || to) onChange({ from: day, to: '' })
+    else onChange(day < from ? { from: day, to: from } : { to: day })
+  }
+
+  return (
+    <fieldset className="rounded-2xl bg-surface p-3">
+      <div className="flex items-center justify-between gap-1">
+        <div className="flex rounded-xl bg-fill p-1">
+          {['Single day', 'Date range'].map((label, index) => (
+            <button key={label} className={choice} aria-pressed={range === Boolean(index)}
+              onClick={() => {
+                if (range !== Boolean(index)) {
+                  clear()
+                  setRange(Boolean(index))
+                }
+              }}>{label}</button>
+          ))}
+        </div>
+        <button className="text-sm font-medium text-brand-ink" onClick={clear}>Clear</button>
+      </div>
+      <div className="my-2 flex justify-center gap-2">
+        {months.map(m => (
+          <button key={m} className={choice} aria-pressed={m === month} onClick={() => setMonth(m)}>
+            {monthTitle.format(new Date(m + '-01T12:00:00'))}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 text-center text-sm">
+        {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d =>
+          <span key={d} className="pb-1 text-xs text-muted-foreground">{d}</span>
+        )}
+        {Array.from({ length: days }, (_, i) => {
+          const day = month + '-' + String(i + 1).padStart(2, '0')
+          const selected = day === from || day === to
+          return (
+            <button key={day} style={i === 0 ? { gridColumnStart: first.getDay() + 1 } : undefined}
+              aria-label={formatDate(day + 'T12:00:00')}
+              aria-pressed={selected}
+              className={cn('relative h-10 rounded-lg hover:bg-fill-strong focus-visible:outline-brand',
+                !activity.has(day) && 'text-muted-foreground',
+                from && day > from && day < to && 'bg-brand-soft text-brand-ink',
+                selected && 'bg-brand text-brand-foreground hover:bg-brand')}
+              onClick={() => select(day)}>
+              {i + 1}
+              {activity.has(day) && <span className="absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-current" />}
+            </button>
+          )
+        })}
+      </div>
+      <p aria-live="polite" className="mt-2 text-center text-xs text-muted-foreground">
+        {!from ? (range ? 'Choose a start date' : 'Dots show days with transactions') :
+          formatDate(from + 'T12:00:00') + (range ? to ? ' – ' + formatDate(to + 'T12:00:00') : ' · Choose an end date' : '')}
+      </p>
+    </fieldset>
+  )
 }
 
 function parseAmount(raw: string): number | null {
@@ -84,7 +156,7 @@ export function FilterSheet({ open, filters, resultCount, onChange, onReset, onC
         aria-labelledby="filter-title"
         tabIndex={-1}
         onKeyDown={trapFocus}
-        className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88dvh] w-full max-w-[560px] flex-col rounded-t-3xl bg-background shadow-[0_-12px_40px_rgba(0,0,0,0.18)] outline-none duration-200 animate-in fade-in slide-in-from-bottom"
+        className="fixed inset-x-0 bottom-0 lg:inset-y-0 lg:my-auto lg:h-fit lg:rounded-3xl z-50 mx-auto flex max-h-[88dvh] w-full max-w-[560px] flex-col rounded-t-3xl bg-background shadow-[0_-12px_40px_rgba(0,0,0,0.18)] outline-none duration-200 animate-in fade-in slide-in-from-bottom"
       >
         <div className="flex justify-center pt-2">
           <span aria-hidden="true" className="h-1 w-9 rounded-full bg-fill-strong" />
@@ -105,6 +177,7 @@ export function FilterSheet({ open, filters, resultCount, onChange, onReset, onC
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-4 pb-4 pt-1">
+          <DateFilter filters={filters} onChange={onChange} />
           <fieldset>
             <legend className="mb-1.5 text-[13px] text-muted-foreground">Type</legend>
             <div className="grid grid-cols-3 gap-0.5 rounded-[10px] bg-fill p-0.5">
@@ -152,32 +225,6 @@ export function FilterSheet({ open, filters, resultCount, onChange, onReset, onC
                   placeholder="Any"
                   value={filters.max === null ? '' : String(filters.max)}
                   onChange={(event) => onChange({ max: parseAmount(event.target.value) })}
-                  className={fieldClass}
-                />
-              </label>
-            </div>
-          </fieldset>
-
-          <fieldset>
-            <legend className="mb-1.5 text-[13px] text-muted-foreground">Date range</legend>
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="block min-w-0">
-                <span className="mb-1 block text-[12px] text-muted-foreground">From</span>
-                <input
-                  type="date"
-                  value={filters.from}
-                  max={filters.to || undefined}
-                  onChange={(event) => onChange({ from: event.target.value })}
-                  className={fieldClass}
-                />
-              </label>
-              <label className="block min-w-0">
-                <span className="mb-1 block text-[12px] text-muted-foreground">To</span>
-                <input
-                  type="date"
-                  value={filters.to}
-                  min={filters.from || undefined}
-                  onChange={(event) => onChange({ to: event.target.value })}
                   className={fieldClass}
                 />
               </label>
