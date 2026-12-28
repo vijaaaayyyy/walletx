@@ -1,10 +1,11 @@
+import { Tabs } from '@base-ui/react/tabs'
 import { formatMoney, formatSignedAmount, type Transaction } from '@/lib/data'
 import type { ChainBlock } from '@/lib/ledger'
 import { cn } from '@/lib/utils'
 import { GroverPanel } from './grover-panel'
 import { Highlight } from './highlight'
-import { BarsIcon, ChevronDownIcon, categoryIcon } from './icons'
-import { TransactionDetails } from './transaction-details'
+import { ChevronDownIcon, categoryIcon } from './icons'
+import { TransactionDetails, TransactionLedger } from './transaction-details'
 
 const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'short' })
 const monthName = new Intl.DateTimeFormat('en-IN', { month: 'long' })
@@ -127,24 +128,36 @@ export function TransactionRow({
 
       <div id={`tx-panel-${tx.id}`} hidden={!expanded} className="border-t border-hairline px-3.5 pb-4 pt-3">
         {expanded ? (
-          <>
-            <TransactionDetails tx={tx} slot={slot} record={record} />
-
-            <button
-              type="button"
-              onClick={() => onToggleGrover(tx.id)}
-              aria-expanded={groverOpen}
-              aria-controls={`tx-grover-${tx.id}`}
-              className="mt-3.5 inline-flex h-9 items-center gap-2 rounded-xl bg-brand-soft px-3.5 text-[13.5px] font-semibold text-brand-ink transition-opacity active:opacity-70"
+          <Tabs.Root
+            defaultValue={groverOpen ? 'Grover' : 'Details'}
+            onValueChange={(value) => {
+              if ((value === 'Grover') !== groverOpen) onToggleGrover(tx.id)
+            }}
+          >
+            <Tabs.List
+              aria-label={`Transaction ${tx.id}`}
+              className="mb-3 grid grid-cols-3 rounded-xl bg-fill p-1"
             >
-              <BarsIcon className="size-4" />
-              {groverOpen ? 'Hide Grover demo' : 'Find with Grover (simulated)'}
-            </button>
-
-            <div id={`tx-grover-${tx.id}`} hidden={!groverOpen} className="mt-3">
-              {groverOpen ? <GroverPanel tx={tx} slot={slot} totalTxs={totalTxs} /> : null}
-            </div>
-          </>
+              {['Details', 'Ledger', 'Grover'].map((tab) => (
+                <Tabs.Tab
+                  key={tab}
+                  value={tab}
+                  className="min-h-10 rounded-lg text-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-brand data-active:bg-surface data-active:text-brand-ink data-active:shadow-sm"
+                >
+                  {tab}
+                </Tabs.Tab>
+              ))}
+            </Tabs.List>
+            <Tabs.Panel value="Details">
+              <TransactionDetails tx={tx} />
+            </Tabs.Panel>
+            <Tabs.Panel value="Ledger">
+              <TransactionLedger tx={tx} slot={slot} record={record} />
+            </Tabs.Panel>
+            <Tabs.Panel value="Grover">
+              {groverOpen && <GroverPanel tx={tx} slot={slot} totalTxs={totalTxs} />}
+            </Tabs.Panel>
+          </Tabs.Root>
         ) : null}
       </div>
     </article>
