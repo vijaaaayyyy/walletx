@@ -1,0 +1,334 @@
+diff --git a/app/globals.css b/app/globals.css
+index 2c789a7..565f12d 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -77,8 +77,8 @@
+   --danger: #d70015;
+   --danger-soft: #fee9e7;
+ 
+-  --highlight: #cdeae6;
+-  --highlight-foreground: #07423e;
++  --highlight: #ffe48a;
++  --highlight-foreground: #402900;
+ 
+   --card-teal: #0d8a82;
+   --card-coral: #e2645b;
+@@ -107,8 +107,8 @@
+     --danger: #ff6961;
+     --danger-soft: rgba(255, 105, 97, 0.16);
+ 
+-    --highlight: rgba(47, 185, 174, 0.32);
+-    --highlight-foreground: #d9f6f2;
++    --highlight: #805400;
++    --highlight-foreground: #fff6c9;
+ 
+     --card-teal: #0f7a73;
+     --card-coral: #c2544b;
+diff --git a/components/filter-sheet.tsx b/components/filter-sheet.tsx
+index c48fac0..1108f5e 100644
+--- a/components/filter-sheet.tsx
++++ b/components/filter-sheet.tsx
+@@ -1,7 +1,8 @@
+ 'use client'
+ 
+-import { useEffect, useRef, type KeyboardEvent } from 'react'
+-import { SORT_OPTIONS, TYPE_OPTIONS, type Filters } from '@/lib/data'
++import { useEffect, useState, useRef, type KeyboardEvent } from 'react'
++import { cn } from "@/lib/utils"
++import { SEED_TRANSACTIONS, formatDate, SORT_OPTIONS, TYPE_OPTIONS, type Filters } from '@/lib/data'
+ import { XIcon } from './icons'
+ 
+ type FilterSheetProps = {
+@@ -13,6 +14,77 @@ type FilterSheetProps = {
+   onClose: () => void
+ }
+ 
++const activity = new Set(SEED_TRANSACTIONS.map(tx => tx.date.slice(0, 10)))
++const months = [...new Set([...activity].map(day => day.slice(0, 7)))].sort()
++const monthTitle = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' })
++
++function DateFilter({ filters: { from, to }, onChange }: Pick<FilterSheetProps, 'filters' | 'onChange'>) {
++  const [range, setRange] = useState(from !== to)
++  const [month, setMonth] = useState((from || to).slice(0, 7) || months[months.length - 1])
++  const first = new Date(month + '-01T12:00:00')
++  const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
++  const choice = 'rounded-lg px-2 py-2 text-sm font-medium aria-pressed:bg-brand aria-pressed:text-brand-foreground'
++  const clear = () => onChange({ from: '', to: '' })
++
++  function select(day: string) {
++    if (!range) onChange({ from: day, to: day })
++    else if (!from || to) onChange({ from: day, to: '' })
++    else onChange(day < from ? { from: day, to: from } : { to: day })
++  }
++
++  return (
++    <fieldset className="rounded-2xl bg-surface p-3">
++      <div className="flex items-center justify-between gap-1">
++        <div className="flex rounded-xl bg-fill p-1">
++          {['Single day', 'Date range'].map((label, index) => (
++            <button key={label} className={choice} aria-pressed={range === Boolean(index)}
++              onClick={() => {
++                if (range !== Boolean(index)) {
++                  clear()
++                  setRange(Boolean(index))
++                }
++              }}>{label}</button>
++          ))}
++        </div>
++        <button className="text-sm font-medium text-brand-ink" onClick={clear}>Clear</button>
++      </div>
++      <div className="my-2 flex justify-center gap-2">
++        {months.map(m => (
++          <button key={m} className={choice} aria-pressed={m === month} onClick={() => setMonth(m)}>
++            {monthTitle.format(new Date(m + '-01T12:00:00'))}
++          </button>
++        ))}
++      </div>
++      <div className="grid grid-cols-7 text-center text-sm">
++        {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d =>
++          <span key={d} className="pb-1 text-xs text-muted-foreground">{d}</span>
++        )}
++        {Array.from({ length: days }, (_, i) => {
++          const day = month + '-' + String(i + 1).padStart(2, '0')
++          const selected = day === from || day === to
++          return (
++            <button key={day} style={i === 0 ? { gridColumnStart: first.getDay() + 1 } : undefined}
++              aria-label={formatDate(day + 'T12:00:00')}
++              aria-pressed={selected}
++              className={cn('relative h-10 rounded-lg hover:bg-fill-strong focus-visible:outline-brand',
++                !activity.has(day) && 'text-muted-foreground',
++                from && day > from && day < to && 'bg-brand-soft text-brand-ink',
++                selected && 'bg-brand text-brand-foreground hover:bg-brand')}
++              onClick={() => select(day)}>
++              {i + 1}
++              {activity.has(day) && <span className="absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-current" />}
++            </button>
++          )
++        })}
++      </div>
++      <p aria-live="polite" className="mt-2 text-center text-xs text-muted-foreground">
++        {!from ? (range ? 'Choose a start date' : 'Dots show days with transactions') :
++          formatDate(from + 'T12:00:00') + (range ? to ? ' – ' + formatDate(to + 'T12:00:00') : ' · Choose an end date' : '')}
++      </p>
++    </fieldset>
++  )
++}
++
+ function parseAmount(raw: string): number | null {
+   const trimmed = raw.trim()
+   if (!trimmed) return null
+@@ -84,7 +156,7 @@ export function FilterSheet({ open, filters, resultCount, onChange, onReset, onC
+         aria-labelledby="filter-title"
+         tabIndex={-1}
+         onKeyDown={trapFocus}
+-        className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88dvh] w-full max-w-[560px] flex-col rounded-t-3xl bg-background shadow-[0_-12px_40px_rgba(0,0,0,0.18)] outline-none duration-200 animate-in fade-in slide-in-from-bottom"
++        className="fixed inset-x-0 bottom-0 lg:inset-y-0 lg:my-auto lg:h-fit lg:rounded-3xl z-50 mx-auto flex max-h-[88dvh] w-full max-w-[560px] flex-col rounded-t-3xl bg-background shadow-[0_-12px_40px_rgba(0,0,0,0.18)] outline-none duration-200 animate-in fade-in slide-in-from-bottom"
+       >
+         <div className="flex justify-center pt-2">
+           <span aria-hidden="true" className="h-1 w-9 rounded-full bg-fill-strong" />
+@@ -105,6 +177,7 @@ export function FilterSheet({ open, filters, resultCount, onChange, onReset, onC
+         </div>
+ 
+         <div className="flex-1 space-y-5 overflow-y-auto px-4 pb-4 pt-1">
++          <DateFilter filters={filters} onChange={onChange} />
+           <fieldset>
+             <legend className="mb-1.5 text-[13px] text-muted-foreground">Type</legend>
+             <div className="grid grid-cols-3 gap-0.5 rounded-[10px] bg-fill p-0.5">
+@@ -158,32 +231,6 @@ export function FilterSheet({ open, filters, resultCount, onChange, onReset, onC
+             </div>
+           </fieldset>
+ 
+-          <fieldset>
+-            <legend className="mb-1.5 text-[13px] text-muted-foreground">Date range</legend>
+-            <div className="grid grid-cols-2 gap-2.5">
+-              <label className="block min-w-0">
+-                <span className="mb-1 block text-[12px] text-muted-foreground">From</span>
+-                <input
+-                  type="date"
+-                  value={filters.from}
+-                  max={filters.to || undefined}
+-                  onChange={(event) => onChange({ from: event.target.value })}
+-                  className={fieldClass}
+-                />
+-              </label>
+-              <label className="block min-w-0">
+-                <span className="mb-1 block text-[12px] text-muted-foreground">To</span>
+-                <input
+-                  type="date"
+-                  value={filters.to}
+-                  min={filters.from || undefined}
+-                  onChange={(event) => onChange({ to: event.target.value })}
+-                  className={fieldClass}
+-                />
+-              </label>
+-            </div>
+-          </fieldset>
+-
+           <fieldset>
+             <legend className="mb-1.5 text-[13px] text-muted-foreground">Sort by</legend>
+             <div className="flex flex-wrap gap-2">
+diff --git a/components/highlight.tsx b/components/highlight.tsx
+index 8066b82..d4cb764 100644
+--- a/components/highlight.tsx
++++ b/components/highlight.tsx
+@@ -5,14 +5,14 @@ function escapeRegExp(value: string): string {
+ export function Highlight({ text, terms }: { text: string; terms: string[] }) {
+   if (terms.length === 0) return <>{text}</>
+ 
+-  const pattern = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi')
++  const pattern = new RegExp(`(${[...terms].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')})`, 'gi')
+   const parts = text.split(pattern)
+ 
+   return (
+     <>
+       {parts.map((part, index) =>
+         index % 2 === 1 ? (
+-          <mark key={index} className="rounded-[4px] bg-highlight px-0.5 text-highlight-foreground">
++          <mark key={index} className="rounded-[4px] bg-highlight text-highlight-foreground">
+             {part}
+           </mark>
+         ) : (
+diff --git a/components/transaction-row.tsx b/components/transaction-row.tsx
+index fdf9ed1..03a7f97 100644
+--- a/components/transaction-row.tsx
++++ b/components/transaction-row.tsx
+@@ -1,4 +1,4 @@
+-import { formatDate, formatMoney, formatSignedAmount, type Transaction } from '@/lib/data'
++import { formatMoney, formatSignedAmount, type Transaction } from '@/lib/data'
+ import type { ChainBlock } from '@/lib/ledger'
+ import { cn } from '@/lib/utils'
+ import { GroverPanel } from './grover-panel'
+@@ -6,6 +6,26 @@ import { Highlight } from './highlight'
+ import { BarsIcon, ChevronDownIcon, categoryIcon } from './icons'
+ import { TransactionDetails } from './transaction-details'
+ 
++const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'short' })
++const monthName = new Intl.DateTimeFormat('en-IN', { month: 'long' })
++
++function TransactionDate({ iso, terms }: { iso: string; terms: string[] }) {
++  const date = new Date(iso)
++  const day = iso.slice(0, 10)
++  const month = monthLabel.format(date)
++  const label = `${day.slice(8)} ${month} ${day.slice(0, 4)}`
++  const matches = terms.flatMap(term => {
++    if (/^(?:\d{4})?-\d{2}-\d{2}$/.test(term) && day.endsWith(term)) {
++      return [term.startsWith('-') ? label.slice(0, -5) : label]
++    }
++    if (term === day.slice(0, 7)) return [label.slice(3)]
++    if (term === day.slice(0, 4)) return [term]
++    const name = monthName.format(date).toLowerCase()
++    return term === name || term === name.slice(0, 3) ? [month] : []
++  })
++  return <Highlight text={label} terms={matches} />
++}
++
+ type TransactionRowProps = {
+   tx: Transaction
+   slot: number
+@@ -29,6 +49,13 @@ export function TransactionRow({
+   onToggle,
+   onToggleGrover,
+ }: TransactionRowProps) {
++  const amountTerms = terms.map(term =>
++    term.replace(/^₹/, '') === String(tx.amount) ? formatMoney(tx.amount) : term,
++  )
++  const metadata = [tx.category, tx.type, tx.id, tx.ref].filter(value =>
++    terms.some(term => value.toLowerCase().includes(term)),
++  )
++
+   return (
+     <article className={cn(tx.tampered && 'bg-danger-soft/50')}>
+       <button
+@@ -57,7 +84,7 @@ export function TransactionRow({
+                 tx.type === 'credit' ? 'text-brand' : 'text-foreground',
+               )}
+             >
+-              <Highlight text={formatSignedAmount(tx)} terms={terms} />
++              <Highlight text={formatSignedAmount(tx)} terms={amountTerms} />
+             </span>
+           </span>
+ 
+@@ -67,7 +94,7 @@ export function TransactionRow({
+ 
+           <span className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0 lg:text-muted-foreground mt-1 flex items-center gap-1.5 text-[12px] text-faint">
+             <span className="truncate">
+-              {formatDate(tx.date)}<span className="lg:hidden"> · </span>
++              <TransactionDate iso={tx.date} terms={terms} /><span className="lg:hidden"> · </span>
+               <span className="lg:block lg:truncate"><Highlight text={tx.method} terms={terms} /></span>
+             </span>
+             {tx.tampered ? (
+@@ -84,6 +111,12 @@ export function TransactionRow({
+             />
+           </span>
+ 
++          {metadata.length > 0 && (
++            <span className="mt-1 block text-xs text-muted-foreground break-all lg:col-span-3">
++              <Highlight text={metadata.join(' · ')} terms={terms} />
++            </span>
++          )}
++
+           {tx.tampered ? (
+             <span className="mt-1 block text-[12px] font-medium text-danger">
+               Was {formatMoney(tx.tampered.oldAmount)} before the edit
+diff --git a/components/wallet-app.tsx b/components/wallet-app.tsx
+index 2c8623d..5ace1de 100644
+--- a/components/wallet-app.tsx
++++ b/components/wallet-app.tsx
+@@ -8,6 +8,7 @@ import {
+   SEED_TRANSACTIONS,
+   filterTransactions,
+   formatMoney,
++  formatDate,
+   transactionTerms,
+   SORT_OPTIONS,
+   type Filters,
+@@ -239,8 +240,8 @@ export function WalletApp() {
+               </p>
+               <div className="sticky top-0 z-30 -mx-4 bg-background/80 px-4 pb-2 pt-2 backdrop-blur-xl lg:mx-0 lg:rounded-2xl lg:border lg:border-hairline lg:bg-surface lg:p-4 lg:shadow-sm">
+                 <div className="flex gap-2">
+-                  <div className="relative min-w-0 flex-1">
+-                    <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-faint" />
++                  <div className="relative min-w-0 flex-1 rounded-xl ring-1 ring-brand/40 focus-within:ring-4 focus-within:ring-brand/25">
++                    <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-brand" />
+                     <input
+                       ref={searchInputRef}
+                       type="search"
+@@ -259,7 +260,7 @@ export function WalletApp() {
+                       }}
+                       aria-label="Search transactions"
+                       placeholder="Search by name, amount or Dec 9"
+-                      className="h-11 lg:h-12 lg:ring-1 lg:ring-hairline lg:bg-background w-full min-w-0 rounded-xl bg-fill pl-10 pr-10 text-[16px] text-foreground placeholder:text-faint focus:outline-2 focus:outline-brand [&::-webkit-search-cancel-button]:hidden"
++                      className="h-11 lg:h-12  lg:bg-background w-full min-w-0 rounded-xl bg-fill pl-10 pr-10 text-[16px] text-foreground placeholder:text-faint focus:outline-2 focus:outline-brand [&::-webkit-search-cancel-button]:hidden"
+                     />
+                     {filters.query ? (
+                       <button
+@@ -315,24 +316,11 @@ export function WalletApp() {
+                   >
+                     {SORT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                   </select>
+-                  {filters.from !== filters.to ? (
+-                    <button className="rounded-xl bg-brand-soft px-3 py-2 text-brand-ink" onClick={() => setSheetOpen(true)}>
+-                      {filters.from || 'Start'} – {filters.to || 'End'}
+-                    </button>
+-                  ) : (
+-                    <label className={cn("flex items-center gap-2 rounded-xl bg-fill px-3 py-2", !filters.from && "lg:hidden")}>
+-                      Date
+-                      <input
+-                        type="date"
+-                        aria-label="Transaction date"
+-                        min="2026-11-01"
+-                        max="2026-12-31"
+-                        className="min-w-0 bg-transparent"
+-                        value={filters.from}
+-                        onChange={({ target }) => patchFilters({ from: target.value, to: target.value })}
+-                      />
+-                    </label>
+-                  )}
++                  <button className="rounded-lg bg-fill px-3 py-2 text-sm font-medium hover:bg-fill-strong"
++                    aria-haspopup="dialog" onClick={() => setSheetOpen(true)}>
++                    {filters.from ? formatDate(filters.from + 'T12:00:00') : 'Select date'}
++                    {filters.from !== filters.to && (filters.to ? ' – ' + formatDate(filters.to + 'T12:00:00') : ' onwards')}
++                  </button>
+                   {filters.from || filters.to ? (
+                     <button className="py-2 text-brand-ink" onClick={() => patchFilters({ from: '', to: '' })}>
+                       Clear date

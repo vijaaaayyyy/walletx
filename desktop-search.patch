@@ -1,0 +1,318 @@
+diff --git a/components/transaction-list.tsx b/components/transaction-list.tsx
+index f5ca7cf..2531013 100644
+--- a/components/transaction-list.tsx
++++ b/components/transaction-list.tsx
+@@ -3,6 +3,7 @@ import type { ChainBlock } from '@/lib/ledger'
+ import { TransactionRow } from './transaction-row'
+ 
+ type TransactionListProps = {
++  query: string
+   rows: Transaction[]
+   terms: string[]
+   chain: ChainBlock[]
+@@ -16,6 +17,7 @@ type TransactionListProps = {
+ 
+ export function TransactionList({
+   rows,
++  query,
+   terms,
+   chain,
+   slotById,
+@@ -27,10 +29,10 @@ export function TransactionList({
+ }: TransactionListProps) {
+   if (rows.length === 0) {
+     return (
+-      <div className="rounded-2xl border border-dashed border-hairline bg-surface px-4 py-10 text-center">
+-        <p className="text-[15px] font-semibold">No transactions found</p>
++      <div className="rounded-2xl border border-dashed border-hairline bg-surface px-4 py-10 text-center break-words">
++        <p className="text-[15px] font-semibold">No transactions found{query && ` for “${query}”`}</p>
+         <p className="mt-1 text-[13.5px] text-muted-foreground">
+-          Try a different word or reset the filters.
++          Try Dec 9 or Nov 14, or reset the filters.
+         </p>
+       </div>
+     )
+diff --git a/components/transaction-row.tsx b/components/transaction-row.tsx
+index a747f63..fdf9ed1 100644
+--- a/components/transaction-row.tsx
++++ b/components/transaction-row.tsx
+@@ -35,7 +35,7 @@ export function TransactionRow({
+         type="button"
+         onClick={() => onToggle(tx.id)}
+         aria-expanded={expanded}
+-        className="flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors active:bg-fill"
++        className="flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors active:bg-fill lg:hover:bg-brand-soft lg:items-center lg:px-5 lg:py-4"
+       >
+         <span
+           className={cn(
+@@ -46,14 +46,14 @@ export function TransactionRow({
+           {categoryIcon(tx.category, 'size-5')}
+         </span>
+ 
+-        <span className="min-w-0 flex-1">
+-          <span className="flex items-baseline justify-between gap-3">
++        <span className="min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(0,1fr)_134px_94px] lg:items-center lg:gap-x-3">
++          <span className="flex items-baseline justify-between gap-3 lg:contents">
+             <span className="truncate text-[16px] font-semibold tracking-[-0.01em]">
+               <Highlight text={tx.merchant} terms={terms} />
+             </span>
+             <span
+               className={cn(
+-                'shrink-0 text-[16px] font-semibold tabular-nums',
++                'lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:text-right shrink-0 text-[16px] font-semibold tabular-nums',
+                 tx.type === 'credit' ? 'text-brand' : 'text-foreground',
+               )}
+             >
+@@ -61,13 +61,14 @@ export function TransactionRow({
+             </span>
+           </span>
+ 
+-          <span className="mt-0.5 block truncate text-[13.5px] text-muted-foreground">
++          <span className="lg:col-start-1 lg:row-start-2 mt-0.5 block truncate text-[13.5px] text-muted-foreground">
+             <Highlight text={tx.note} terms={terms} />
+           </span>
+ 
+-          <span className="mt-1 flex items-center gap-1.5 text-[12px] text-faint">
++          <span className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0 lg:text-muted-foreground mt-1 flex items-center gap-1.5 text-[12px] text-faint">
+             <span className="truncate">
+-              {formatDate(tx.date)} · <Highlight text={tx.method} terms={terms} />
++              {formatDate(tx.date)}<span className="lg:hidden"> · </span>
++              <span className="lg:block lg:truncate"><Highlight text={tx.method} terms={terms} /></span>
+             </span>
+             {tx.tampered ? (
+               <span className="ml-auto shrink-0 rounded-md bg-danger px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-on-dark">
+diff --git a/components/wallet-app.tsx b/components/wallet-app.tsx
+index 684283a..2c8623d 100644
+--- a/components/wallet-app.tsx
++++ b/components/wallet-app.tsx
+@@ -8,7 +8,8 @@ import {
+   SEED_TRANSACTIONS,
+   filterTransactions,
+   formatMoney,
+-  searchTerms,
++  transactionTerms,
++  SORT_OPTIONS,
+   type Filters,
+   type Transaction,
+ } from '@/lib/data'
+@@ -48,7 +49,7 @@ export function WalletApp() {
+   const searchInputRef = useRef<HTMLInputElement>(null)
+ 
+   const rows = useMemo(() => filterTransactions(txs, filters), [txs, filters])
+-  const terms = useMemo(() => searchTerms(filters.query), [filters.query])
++  const terms = useMemo(() => transactionTerms(filters.query), [filters.query])
+   const slotById = useMemo(() => new Map(txs.map((tx, index) => [tx.id, index])), [txs])
+   const totals = useMemo(() => {
+     let moneyIn = 0
+@@ -196,9 +197,9 @@ export function WalletApp() {
+     <div className="min-h-dvh bg-background pb-28">
+       <div className="mx-auto w-full max-w-[560px] px-4 lg:max-w-7xl lg:px-10">
+         <header className="flex items-center justify-between pt-4">
+-          <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-faint">
++          <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-faint lg:text-lg lg:text-brand-ink">
+             <WalletIcon className="size-4" />
+-            WalletX · Quantum Club demo
++            WalletX <span className="text-xs font-medium text-muted-foreground">· Quantum Club demo</span>
+           </span>
+           <a
+             href="#about"
+@@ -209,9 +210,9 @@ export function WalletApp() {
+           </a>
+         </header>
+ 
+-        <main id="wallet" className="scroll-mt-2 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-10 lg:mt-6">
++        <main id="wallet" className="scroll-mt-2 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-10 lg:mt-5">
+           <aside aria-labelledby="wallet-title" className="lg:sticky lg:top-6">
+-            <div className="mt-3">
++            <div className="mt-3 lg:mt-0">
+               <h1 id="wallet-title" className="text-[34px] font-bold leading-tight tracking-[-0.022em]">
+                 Wallet
+               </h1>
+@@ -232,7 +233,11 @@ export function WalletApp() {
+ 
+           <div className="min-w-0">
+             <section aria-label="Transaction search">
+-              <div className="sticky top-0 z-30 -mx-4 bg-background/80 px-4 pb-2 pt-2 backdrop-blur-xl">
++              <h2 className="hidden text-[34px] font-bold leading-tight tracking-tight lg:block">Transaction history</h2>
++              <p className="mt-1 mb-5 hidden text-sm text-muted-foreground lg:block">
++                Type a date like Dec 9 or combine it with a merchant, like Swiggy Dec 9.
++              </p>
++              <div className="sticky top-0 z-30 -mx-4 bg-background/80 px-4 pb-2 pt-2 backdrop-blur-xl lg:mx-0 lg:rounded-2xl lg:border lg:border-hairline lg:bg-surface lg:p-4 lg:shadow-sm">
+                 <div className="flex gap-2">
+                   <div className="relative min-w-0 flex-1">
+                     <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-faint" />
+@@ -245,10 +250,16 @@ export function WalletApp() {
+                       autoCapitalize="off"
+                       spellCheck={false}
+                       value={filters.query}
+-                      onChange={(event) => patchFilters({ query: event.target.value })}
++                      onChange={(event) => {
++                        const query = event.target.value
++                        const hasDate = transactionTerms(query).some(term => /^(?:\d{4})?-\d{2}-\d{2}$/.test(term))
++                        patchFilters(hasDate ? { query, from: '', to: '' } : { query })
++                        const section = event.target.closest('section')
++                        if (section && section.getBoundingClientRect().top < 0) section.scrollIntoView()
++                      }}
+                       aria-label="Search transactions"
+-                      placeholder="Merchant, amount or date"
+-                      className="h-11 w-full min-w-0 rounded-xl bg-fill pl-10 pr-10 text-[16px] text-foreground placeholder:text-faint focus:outline-2 focus:outline-brand [&::-webkit-search-cancel-button]:hidden"
++                      placeholder="Search by name, amount or Dec 9"
++                      className="h-11 lg:h-12 lg:ring-1 lg:ring-hairline lg:bg-background w-full min-w-0 rounded-xl bg-fill pl-10 pr-10 text-[16px] text-foreground placeholder:text-faint focus:outline-2 focus:outline-brand [&::-webkit-search-cancel-button]:hidden"
+                     />
+                     {filters.query ? (
+                       <button
+@@ -272,9 +283,10 @@ export function WalletApp() {
+                     aria-haspopup="dialog"
+                     aria-controls="filter-sheet"
+                     aria-label={activeSheetFilters > 0 ? `Filters, ${activeSheetFilters} active` : 'Filters'}
+-                    className="relative grid size-11 shrink-0 place-items-center rounded-xl bg-fill text-foreground transition-colors hover:bg-fill-strong active:bg-fill-strong"
++                    className="relative grid size-11 lg:flex lg:h-12 lg:w-auto lg:items-center lg:gap-2 lg:bg-brand lg:px-5 lg:font-medium lg:text-brand-foreground lg:hover:bg-brand lg:hover:opacity-90 shrink-0 place-items-center rounded-xl bg-fill text-foreground transition-colors hover:bg-fill-strong active:bg-fill-strong"
+                   >
+                     <SlidersIcon className="size-5" />
++                    <span className="hidden lg:inline">Filters</span>
+                     {activeSheetFilters > 0 ? (
+                       <span
+                         aria-hidden="true"
+@@ -285,13 +297,30 @@ export function WalletApp() {
+                     ) : null}
+                   </button>
+                 </div>
+-                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
++                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm lg:mt-3">
++                  <select
++                    aria-label="Category"
++                    className="hidden rounded-lg bg-fill px-2 py-2 lg:block"
++                    value={filters.category}
++                    onChange={event => patchFilters({ category: event.target.value })}
++                  >
++                    <option value="all">All categories</option>
++                    {CATEGORIES.map(category => <option key={category}>{category}</option>)}
++                  </select>
++                  <select
++                    aria-label="Sort transactions"
++                    className="hidden rounded-lg bg-fill px-2 py-2 lg:block"
++                    value={filters.sort}
++                    onChange={event => patchFilters({ sort: event.target.value as Filters['sort'] })}
++                  >
++                    {SORT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
++                  </select>
+                   {filters.from !== filters.to ? (
+                     <button className="rounded-xl bg-brand-soft px-3 py-2 text-brand-ink" onClick={() => setSheetOpen(true)}>
+                       {filters.from || 'Start'} – {filters.to || 'End'}
+                     </button>
+                   ) : (
+-                    <label className="flex items-center gap-2 rounded-xl bg-fill px-3 py-2">
++                    <label className={cn("flex items-center gap-2 rounded-xl bg-fill px-3 py-2", !filters.from && "lg:hidden")}>
+                       Date
+                       <input
+                         type="date"
+@@ -309,7 +338,7 @@ export function WalletApp() {
+                       Clear date
+                     </button>
+                   ) : (
+-                    <span className="text-xs text-muted-foreground">Nov – Dec 2026</span>
++                    <span className="text-xs text-muted-foreground lg:hidden">Nov – Dec 2026</span>
+                   )}
+                   {(activeSheetFilters || filters.query || filters.category !== 'all' || filters.sort !== 'newest') ? (
+                     <button className="ml-auto py-2 font-medium text-brand-ink" onClick={resetFilters}>Reset all</button>
+@@ -318,7 +347,7 @@ export function WalletApp() {
+               </div>
+ 
+               <div
+-                className="no-scrollbar lg:flex-wrap -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 pt-1"
++                className="no-scrollbar lg:hidden -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 pt-1"
+                 role="group"
+                 aria-label="Filter by category"
+               >
+@@ -343,7 +372,7 @@ export function WalletApp() {
+                 })}
+               </div>
+ 
+-              <p className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1.5 text-[13px] text-faint">
++              <p className="mt-2.5 flex lg:hidden flex-wrap items-center gap-x-1.5 gap-y-1.5 text-[13px] text-faint">
+                 <span>Try</span>
+                 {SEARCH_SUGGESTIONS.map((suggestion) => (
+                   <button
+@@ -360,7 +389,7 @@ export function WalletApp() {
+               <section aria-labelledby="tx-list-title" className="mt-4">
+                 <div className="mb-2 flex items-baseline justify-between gap-3">
+                   <h2 id="tx-list-title" className="text-[20px] font-bold tracking-[-0.02em]">
+-                    Transactions
++                    {filters.query.trim() ? 'Search results' : 'Transactions'}
+                   </h2>
+                   <p role="status" aria-live="polite" className="text-[13px] text-faint">
+                     Showing{' '}
+@@ -371,6 +400,7 @@ export function WalletApp() {
+ 
+                 <TransactionList
+                   rows={rows}
++                  query={filters.query.trim()}
+                   terms={terms}
+                   chain={chain}
+                   slotById={slotById}
+diff --git a/lib/data.ts b/lib/data.ts
+index 9724934..6889686 100644
+--- a/lib/data.ts
++++ b/lib/data.ts
+@@ -68,7 +68,7 @@ export const TYPE_OPTIONS: { value: 'all' | TxType; label: string }[] = [
+   { value: 'credit', label: 'Money in' },
+ ]
+ 
+-export const SEARCH_SUGGESTIONS = ['blue tokai 450', 'swiggy', 'income', '9 Dec 2026']
++export const SEARCH_SUGGESTIONS = ['Dec 9', 'Nov 14', 'Swiggy', 'Blue Tokai 450']
+ 
+ const moneyFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
+ const dateFormatter = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+@@ -118,19 +118,26 @@ const SORTERS: Record<SortKey, (a: Transaction, b: Transaction) => number> = {
+ 
+ const months = 'january february march april may june july august september october november december'.split(' ')
+ 
+-function normalizeDates(query: string) {
+-  return query.toLowerCase()
++const monthNames = months.flatMap(name => [name, name.slice(0, 3)]).join('|')
++const namedDate = new RegExp(
++  String.raw`\b(?:(${monthNames})\s+(\d{1,2})|(\d{1,2})\s+(${monthNames}))(?:st|nd|rd|th)?\b(?:,?\s+(\d{4})\b)?`,
++  'g',
++)
++
++export function transactionTerms(query: string) {
++  const normalized = query.toLowerCase()
+     .replace(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/g,
+       (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`)
+-    .replace(/\b(\d{1,2})\s+([a-z]+)(?:,?\s+(\d{4}))?\b/g, (match, d, name, y) => {
+-      const month = months.findIndex(m => m === name || m.slice(0, 3) === name)
+-      if (month < 0) return match
+-      return `${y ?? ''}-${String(month + 1).padStart(2, '0')}-${d.padStart(2, '0')}`
++    .replace(namedDate, (_, firstMonth, lastDay, firstDay, lastMonth, year) => {
++      const name = firstMonth || lastMonth
++      const month = months.findIndex(m => m === name || m.slice(0, 3) === name) + 1
++      return `${year ?? ''}-${String(month).padStart(2, '0')}-${(firstDay || lastDay).padStart(2, '0')}`
+     })
++  return searchTerms(normalized)
+ }
+ 
+ export function filterTransactions(txs: Transaction[], filters: Filters): Transaction[] {
+-  const terms = searchTerms(normalizeDates(filters.query))
++  const terms = transactionTerms(filters.query)
+   const list = txs.filter((tx) => {
+     const day = tx.date.slice(0, 10)
+     if (terms.length) {
+diff --git a/tests/search.test.mjs b/tests/search.test.mjs
+index c789f00..6347588 100644
+--- a/tests/search.test.mjs
++++ b/tests/search.test.mjs
+@@ -21,3 +21,14 @@ test('calendar boundaries include the full day and respect other filters', () =>
+   assert.deepEqual(find('', { ...day, type: 'credit' }), [])
+   assert.deepEqual(find('swiggy', { ...day, to: '2026-12-09' }), ['TX-1009', 'TX-1005'])
+ })
++
++test('month-first dates match every record on that day, independent of its ID', () => {
++  const records = ['00:01', '23:59'].map(time => ({
++    ...SEED_TRANSACTIONS[0], id: time, date: `2026-12-10T${time}:00`,
++  }))
++  for (const query of ['dec 10', 'December 10, 2026', '10 Dec', 'Dec 10th']) {
++    assert.deepEqual(filterTransactions([...SEED_TRANSACTIONS, ...records], { ...DEFAULT_FILTERS, query }), records.slice().reverse())
++  }
++  assert.deepEqual(find('Dec 10'), [])
++  assert.deepEqual(find('Swiggy Dec 9'), ['TX-1009'])
++})

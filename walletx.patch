@@ -1,0 +1,264 @@
+diff --git a/components/tab-bar.tsx b/components/tab-bar.tsx
+index 8b78bd2..96260b8 100644
+--- a/components/tab-bar.tsx
++++ b/components/tab-bar.tsx
+@@ -20,6 +20,7 @@ export function TabBar() {
+         const section = document.getElementById(tab.id)
+         if (section && section.getBoundingClientRect().top <= 160) current = tab.id
+       }
++      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) current = 'about'
+       setActive(current)
+     }
+     onScroll()
+@@ -30,9 +31,9 @@ export function TabBar() {
+   return (
+     <nav
+       aria-label="Sections"
+-      className="fixed inset-x-0 bottom-0 z-40 border-t border-hairline bg-background/85 backdrop-blur-xl"
++      className="fixed inset-x-0 bottom-0 z-40 border-t border-hairline bg-background/85 backdrop-blur-xl lg:static lg:border-none lg:bg-transparent"
+     >
+-      <div className="mx-auto grid max-w-[560px] grid-cols-3 px-4 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-1">
++      <div className="mx-auto grid max-w-[560px] grid-cols-3 px-4 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-1 lg:grid-cols-1 lg:gap-1 lg:p-0">
+         {TABS.map(({ id, label, Icon }) => {
+           const isActive = active === id
+           return (
+@@ -41,8 +42,8 @@ export function TabBar() {
+               href={`#${id}`}
+               aria-current={isActive ? 'location' : undefined}
+               className={cn(
+-                'flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10.5px] font-medium transition-colors',
+-                isActive ? 'text-brand' : 'text-faint hover:text-muted-foreground',
++                'flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10.5px] font-medium transition-colors lg:flex-row lg:gap-3 lg:px-4 lg:py-3 lg:text-sm lg:hover:bg-fill',
++                isActive ? 'text-brand lg:bg-brand-soft' : 'text-faint hover:text-muted-foreground',
+               )}
+             >
+               <Icon className="size-[22px]" />
+diff --git a/components/wallet-app.tsx b/components/wallet-app.tsx
+index 2b39db1..684283a 100644
+--- a/components/wallet-app.tsx
++++ b/components/wallet-app.tsx
+@@ -194,11 +194,11 @@ export function WalletApp() {
+ 
+   return (
+     <div className="min-h-dvh bg-background pb-28">
+-      <div className="mx-auto w-full max-w-[560px] px-4">
++      <div className="mx-auto w-full max-w-[560px] px-4 lg:max-w-7xl lg:px-10">
+         <header className="flex items-center justify-between pt-4">
+           <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-faint">
+             <WalletIcon className="size-4" />
+-            Mock Wallet
++            WalletX · Quantum Club demo
+           </span>
+           <a
+             href="#about"
+@@ -209,13 +209,13 @@ export function WalletApp() {
+           </a>
+         </header>
+ 
+-        <main>
+-          <section id="wallet" aria-labelledby="wallet-title" className="scroll-mt-2">
++        <main id="wallet" className="scroll-mt-2 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-10 lg:mt-6">
++          <aside aria-labelledby="wallet-title" className="lg:sticky lg:top-6">
+             <div className="mt-3">
+               <h1 id="wallet-title" className="text-[34px] font-bold leading-tight tracking-[-0.022em]">
+                 Wallet
+               </h1>
+-              <p className="mt-0.5 text-[15px] text-muted-foreground">My cards &amp; transactions</p>
++              <p className="mt-0.5 text-[15px] text-muted-foreground">Transaction summary</p>
+             </div>
+ 
+             <WalletCard
+@@ -227,7 +227,11 @@ export function WalletApp() {
+               onToggleMasked={() => setMasked((value) => !value)}
+             />
+ 
+-            <div>
++            <TabBar />
++          </aside>
++
++          <div className="min-w-0">
++            <section aria-label="Transaction search">
+               <div className="sticky top-0 z-30 -mx-4 bg-background/80 px-4 pb-2 pt-2 backdrop-blur-xl">
+                 <div className="flex gap-2">
+                   <div className="relative min-w-0 flex-1">
+@@ -243,7 +247,7 @@ export function WalletApp() {
+                       value={filters.query}
+                       onChange={(event) => patchFilters({ query: event.target.value })}
+                       aria-label="Search transactions"
+-                      placeholder="Search transactions"
++                      placeholder="Merchant, amount or date"
+                       className="h-11 w-full min-w-0 rounded-xl bg-fill pl-10 pr-10 text-[16px] text-foreground placeholder:text-faint focus:outline-2 focus:outline-brand [&::-webkit-search-cancel-button]:hidden"
+                     />
+                     {filters.query ? (
+@@ -281,10 +285,40 @@ export function WalletApp() {
+                     ) : null}
+                   </button>
+                 </div>
++                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
++                  {filters.from !== filters.to ? (
++                    <button className="rounded-xl bg-brand-soft px-3 py-2 text-brand-ink" onClick={() => setSheetOpen(true)}>
++                      {filters.from || 'Start'} – {filters.to || 'End'}
++                    </button>
++                  ) : (
++                    <label className="flex items-center gap-2 rounded-xl bg-fill px-3 py-2">
++                      Date
++                      <input
++                        type="date"
++                        aria-label="Transaction date"
++                        min="2026-11-01"
++                        max="2026-12-31"
++                        className="min-w-0 bg-transparent"
++                        value={filters.from}
++                        onChange={({ target }) => patchFilters({ from: target.value, to: target.value })}
++                      />
++                    </label>
++                  )}
++                  {filters.from || filters.to ? (
++                    <button className="py-2 text-brand-ink" onClick={() => patchFilters({ from: '', to: '' })}>
++                      Clear date
++                    </button>
++                  ) : (
++                    <span className="text-xs text-muted-foreground">Nov – Dec 2026</span>
++                  )}
++                  {(activeSheetFilters || filters.query || filters.category !== 'all' || filters.sort !== 'newest') ? (
++                    <button className="ml-auto py-2 font-medium text-brand-ink" onClick={resetFilters}>Reset all</button>
++                  ) : null}
++                </div>
+               </div>
+ 
+               <div
+-                className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 pt-1"
++                className="no-scrollbar lg:flex-wrap -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 pt-1"
+                 role="group"
+                 aria-label="Filter by category"
+               >
+@@ -347,21 +381,21 @@ export function WalletApp() {
+                   onToggleGrover={toggleGrover}
+                 />
+               </section>
+-            </div>
+-          </section>
+-
+-          <LedgerSection
+-            chain={chain}
+-            brokenBlocks={brokenBlocks}
+-            firstBroken={firstBroken}
+-            status={status}
+-            onVerify={handleVerify}
+-            onTamper={handleTamper}
+-            onRebuild={handleRebuild}
+-            onReset={handleReset}
+-          />
+-
+-          <AboutSection />
++            </section>
++
++            <LedgerSection
++              chain={chain}
++              brokenBlocks={brokenBlocks}
++              firstBroken={firstBroken}
++              status={status}
++              onVerify={handleVerify}
++              onTamper={handleTamper}
++              onRebuild={handleRebuild}
++              onReset={handleReset}
++            />
++
++            <AboutSection />
++          </div>
+         </main>
+ 
+         <footer className="mt-10 border-t border-hairline pb-2 pt-4 text-[12px] leading-relaxed text-faint">
+@@ -369,8 +403,6 @@ export function WalletApp() {
+         </footer>
+       </div>
+ 
+-      <TabBar />
+-
+       <FilterSheet
+         open={sheetOpen}
+         filters={filters}
+diff --git a/lib/data.ts b/lib/data.ts
+index d04869b..9724934 100644
+--- a/lib/data.ts
++++ b/lib/data.ts
+@@ -68,7 +68,7 @@ export const TYPE_OPTIONS: { value: 'all' | TxType; label: string }[] = [
+   { value: 'credit', label: 'Money in' },
+ ]
+ 
+-export const SEARCH_SUGGESTIONS = ['blue tokai 450', 'swiggy', 'income', 'rent']
++export const SEARCH_SUGGESTIONS = ['blue tokai 450', 'swiggy', 'income', '9 Dec 2026']
+ 
+ const moneyFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
+ const dateFormatter = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+@@ -116,15 +116,38 @@ const SORTERS: Record<SortKey, (a: Transaction, b: Transaction) => number> = {
+   merchant: (a, b) => a.merchant.localeCompare(b.merchant) || b.date.localeCompare(a.date),
+ }
+ 
++const months = 'january february march april may june july august september october november december'.split(' ')
++
++function normalizeDates(query: string) {
++  return query.toLowerCase()
++    .replace(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/g,
++      (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`)
++    .replace(/\b(\d{1,2})\s+([a-z]+)(?:,?\s+(\d{4}))?\b/g, (match, d, name, y) => {
++      const month = months.findIndex(m => m === name || m.slice(0, 3) === name)
++      if (month < 0) return match
++      return `${y ?? ''}-${String(month + 1).padStart(2, '0')}-${d.padStart(2, '0')}`
++    })
++}
++
+ export function filterTransactions(txs: Transaction[], filters: Filters): Transaction[] {
+-  const terms = searchTerms(filters.query)
++  const terms = searchTerms(normalizeDates(filters.query))
+   const list = txs.filter((tx) => {
+-    if (terms.length && !terms.every((term) => haystack(tx).includes(term))) return false
++    const day = tx.date.slice(0, 10)
++    if (terms.length) {
++      const text = haystack(tx)
++      const month = months[Number(day.slice(5, 7)) - 1]
++      if (!terms.every(term => {
++        if (/^(?:\d{4})?-\d{2}-\d{2}$/.test(term)) return day.endsWith(term)
++        if (months.some(name => name === term || name.slice(0, 3) === term)) {
++          return term === month || term === month.slice(0, 3)
++        }
++        return text.includes(term) || (/^\d{4}(?:-\d{2})?$/.test(term) && day.startsWith(term))
++      })) return false
++    }
+     if (filters.type !== 'all' && tx.type !== filters.type) return false
+     if (filters.category !== 'all' && tx.category !== filters.category) return false
+     if (filters.min !== null && tx.amount < filters.min) return false
+     if (filters.max !== null && tx.amount > filters.max) return false
+-    const day = tx.date.slice(0, 10)
+     if (filters.from && day < filters.from) return false
+     if (filters.to && day > filters.to) return false
+     return true
+diff --git a/tests/search.test.mjs b/tests/search.test.mjs
+new file mode 100644
+index 0000000..c789f00
+--- /dev/null
++++ b/tests/search.test.mjs
+@@ -0,0 +1,23 @@
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import { DEFAULT_FILTERS, SEED_TRANSACTIONS, filterTransactions } from '../lib/data.ts'
++
++function find(query, filters = {}) {
++  return filterTransactions(SEED_TRANSACTIONS, { ...DEFAULT_FILTERS, ...filters, query }).map(tx => tx.id)
++}
++
++test('dates combine with merchant names and amounts', () => {
++  for (const date of ['2026-12-09', '9/12/2026', '09-12-2026', '9 Dec', '09 December 2026']) {
++    assert.deepEqual(find('swiggy 483 ' + date), ['TX-1009'])
++  }
++  assert.deepEqual(find('swiggy 31/11/2026'), [])
++  assert.deepEqual(find('November'), find('2026-11'))
++  assert.deepEqual(find('blue tokai 450'), ['TX-1011', 'TX-1001'])
++})
++
++test('calendar boundaries include the full day and respect other filters', () => {
++  const day = { from: '2026-11-27', to: '2026-11-27' }
++  assert.deepEqual(find('', day), ['TX-1005'])
++  assert.deepEqual(find('', { ...day, type: 'credit' }), [])
++  assert.deepEqual(find('swiggy', { ...day, to: '2026-12-09' }), ['TX-1009', 'TX-1005'])
++})

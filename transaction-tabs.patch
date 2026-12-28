@@ -1,0 +1,239 @@
+diff --git a/components/transaction-details.tsx b/components/transaction-details.tsx
+index f38705d..ca74a53 100644
+--- a/components/transaction-details.tsx
++++ b/components/transaction-details.tsx
+@@ -1,3 +1,4 @@
++import { useEffect, useState } from 'react'
+ import { formatDateTime, formatMoney, type Transaction } from '@/lib/data'
+ import { recordPayload, type ChainBlock } from '@/lib/ledger'
+ import { cn } from '@/lib/utils'
+@@ -6,77 +7,104 @@ function DetailItem({
+   label,
+   children,
+   wide,
+-  mono,
+ }: {
+   label: string
+   children: React.ReactNode
+   wide?: boolean
+-  mono?: boolean
+ }) {
+   return (
+     <div className={cn('min-w-0', wide && 'col-span-2')}>
+       <dt className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-faint">{label}</dt>
+-      <dd
+-        className={cn(
+-          'mt-0.5 text-[13.5px] leading-relaxed',
+-          mono ? 'break-all font-mono text-[11.5px] text-muted-foreground' : 'break-words',
+-        )}
+-      >
+-        {children}
+-      </dd>
++      <dd className="mt-0.5 break-words text-[13.5px] leading-relaxed">{children}</dd>
+     </div>
+   )
+ }
+ 
+-type TransactionDetailsProps = {
+-  tx: Transaction
+-  slot: number
+-  record: ChainBlock
++export function TransactionDetails({ tx }: { tx: Transaction }) {
++  return (
++    <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2.5">
++      <DetailItem label="Date &amp; time">{formatDateTime(tx.date)}</DetailItem>
++      <DetailItem label="Type">{tx.type === 'debit' ? 'Debit (money out)' : 'Credit (money in)'}</DetailItem>
++      <DetailItem label="Category">{tx.category}</DetailItem>
++      <DetailItem label="Method">{tx.method}</DetailItem>
++      <DetailItem label="Reference">{tx.ref}</DetailItem>
++      <DetailItem label="Transaction ID">{tx.id}</DetailItem>
++      <DetailItem label="Note" wide>
++        {tx.note}
++      </DetailItem>
++    </dl>
++  )
+ }
+ 
+-export function TransactionDetails({ tx, slot, record }: TransactionDetailsProps) {
++function HashValue({ label, value }: { label: string; value: string }) {
++  const [status, setStatus] = useState<'Copy' | 'Copied' | 'Retry'>('Copy')
++
++  useEffect(() => {
++    if (status === 'Copy') return
++    const timer = window.setTimeout(() => setStatus('Copy'), 2500)
++    return () => window.clearTimeout(timer)
++  }, [status])
++
++  async function copy() {
++    try {
++      await navigator.clipboard.writeText(value)
++      setStatus('Copied')
++    } catch {
++      setStatus('Retry')
++    }
++  }
++
+   return (
+-    <div>
+-      <h4 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-faint">Details</h4>
+-      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2.5">
+-        <DetailItem label="Date &amp; time">{formatDateTime(tx.date)}</DetailItem>
+-        <DetailItem label="Type">{tx.type === 'debit' ? 'Debit (money out)' : 'Credit (money in)'}</DetailItem>
+-        <DetailItem label="Category">{tx.category}</DetailItem>
+-        <DetailItem label="Method">{tx.method}</DetailItem>
+-        <DetailItem label="Reference">{tx.ref}</DetailItem>
+-        <DetailItem label="Transaction ID">{tx.id}</DetailItem>
+-        <DetailItem label="Note" wide>
+-          {tx.note}
+-        </DetailItem>
+-      </dl>
++    <DetailItem label={label}>
++      <div className="flex items-center justify-between gap-2">
++        <code>{value.slice(0, 8)}…{value.slice(-6)}</code>
++        <button
++          type="button"
++          onClick={copy}
++          aria-label={`Copy ${label.toLowerCase()}`}
++          className="min-h-10 rounded-lg bg-brand-soft px-3 text-sm font-medium text-brand-ink"
++        >
++          <span aria-live="polite">{status}</span>
++        </button>
++      </div>
++      {status === 'Retry' && (
++        <span role="alert" className="text-xs text-danger">Clipboard unavailable. Select the hash to copy it.</span>
++      )}
++      {status === 'Retry' && <code className="block select-all break-all">{value}</code>}
++    </DetailItem>
++  )
++}
+ 
+-      <h4 className="mt-4 text-[11px] font-semibold uppercase tracking-[0.1em] text-faint">
+-        Ledger record · slot {slot}
+-      </h4>
+-      <dl className="mt-2 grid grid-cols-1 gap-y-2.5">
+-        <DetailItem label="Stored block hash" mono>
+-          {record.hash}
+-          {tx.tampered ? (
+-            <span className="mt-1 block font-sans text-[12px] font-semibold text-danger">
+-              Does not match the fields above — verify the ledger.
+-            </span>
+-          ) : null}
+-        </DetailItem>
+-        <DetailItem label="Previous hash used as input" mono>
+-          {record.prevHash}
+-        </DetailItem>
+-        <DetailItem label="Hash input (previous hash + this JSON)" mono>
+-          {recordPayload(tx)}
+-        </DetailItem>
++export function TransactionLedger({ tx, slot, record }: { tx: Transaction; slot: number; record: ChainBlock }) {
++  const [showJson, setShowJson] = useState(false)
++  return (
++    <div>
++      <h4 className="text-sm font-semibold">Ledger record · slot {slot}</h4>
++      <dl className="my-3 grid gap-2 sm:grid-cols-2 sm:gap-4">
++        <HashValue key={record.hash} label="Stored block hash" value={record.hash} />
++        <HashValue key={record.prevHash} label="Previous hash" value={record.prevHash} />
+       </dl>
+-
+-      {tx.tampered ? (
+-        <p className="mt-2.5 rounded-xl bg-danger-soft px-3 py-2 text-[12.5px] leading-relaxed text-danger">
+-          <span className="font-semibold">Edited record.</span> This row was changed from{' '}
+-          {formatMoney(tx.tampered.oldAmount)} to {formatMoney(tx.amount)}. The stored hash above still belongs to
+-          the original record.
++      {tx.tampered && (
++        <p className="mb-3 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
++          <strong>Edited record.</strong> The amount changed from {formatMoney(tx.tampered.oldAmount)} to{' '}
++          {formatMoney(tx.amount)}. The stored hash belongs to the original record.
+         </p>
+-      ) : null}
++      )}
++      <button
++        type="button"
++        aria-expanded={showJson}
++        aria-controls={`json-${tx.id}`}
++        onClick={() => setShowJson(!showJson)}
++        className="min-h-10 text-sm font-semibold text-brand-ink"
++      >
++        {showJson ? 'Hide full JSON' : 'Show full JSON'}
++      </button>
++      <div id={`json-${tx.id}`} hidden={!showJson}>
++        <p className="mb-2 text-xs text-muted-foreground">Hash input uses the previous hash followed by this JSON.</p>
++        <pre tabIndex={0} aria-label="Transaction JSON" className="max-w-full overflow-x-auto rounded-xl bg-fill p-3 text-xs whitespace-pre">
++          <code>{showJson && recordPayload(tx)}</code>
++        </pre>
++      </div>
+     </div>
+   )
+ }
+diff --git a/components/transaction-row.tsx b/components/transaction-row.tsx
+index 03a7f97..e217cf2 100644
+--- a/components/transaction-row.tsx
++++ b/components/transaction-row.tsx
+@@ -1,10 +1,11 @@
++import { Tabs } from '@base-ui/react/tabs'
+ import { formatMoney, formatSignedAmount, type Transaction } from '@/lib/data'
+ import type { ChainBlock } from '@/lib/ledger'
+ import { cn } from '@/lib/utils'
+ import { GroverPanel } from './grover-panel'
+ import { Highlight } from './highlight'
+-import { BarsIcon, ChevronDownIcon, categoryIcon } from './icons'
+-import { TransactionDetails } from './transaction-details'
++import { ChevronDownIcon, categoryIcon } from './icons'
++import { TransactionDetails, TransactionLedger } from './transaction-details'
+ 
+ const monthLabel = new Intl.DateTimeFormat('en-IN', { month: 'short' })
+ const monthName = new Intl.DateTimeFormat('en-IN', { month: 'long' })
+@@ -127,24 +128,36 @@ export function TransactionRow({
+ 
+       <div id={`tx-panel-${tx.id}`} hidden={!expanded} className="border-t border-hairline px-3.5 pb-4 pt-3">
+         {expanded ? (
+-          <>
+-            <TransactionDetails tx={tx} slot={slot} record={record} />
+-
+-            <button
+-              type="button"
+-              onClick={() => onToggleGrover(tx.id)}
+-              aria-expanded={groverOpen}
+-              aria-controls={`tx-grover-${tx.id}`}
+-              className="mt-3.5 inline-flex h-9 items-center gap-2 rounded-xl bg-brand-soft px-3.5 text-[13.5px] font-semibold text-brand-ink transition-opacity active:opacity-70"
++          <Tabs.Root
++            defaultValue={groverOpen ? 'Grover' : 'Details'}
++            onValueChange={(value) => {
++              if ((value === 'Grover') !== groverOpen) onToggleGrover(tx.id)
++            }}
++          >
++            <Tabs.List
++              aria-label={`Transaction ${tx.id}`}
++              className="mb-3 grid grid-cols-3 rounded-xl bg-fill p-1"
+             >
+-              <BarsIcon className="size-4" />
+-              {groverOpen ? 'Hide Grover demo' : 'Find with Grover (simulated)'}
+-            </button>
+-
+-            <div id={`tx-grover-${tx.id}`} hidden={!groverOpen} className="mt-3">
+-              {groverOpen ? <GroverPanel tx={tx} slot={slot} totalTxs={totalTxs} /> : null}
+-            </div>
+-          </>
++              {['Details', 'Ledger', 'Grover'].map((tab) => (
++                <Tabs.Tab
++                  key={tab}
++                  value={tab}
++                  className="min-h-10 rounded-lg text-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-brand data-active:bg-surface data-active:text-brand-ink data-active:shadow-sm"
++                >
++                  {tab}
++                </Tabs.Tab>
++              ))}
++            </Tabs.List>
++            <Tabs.Panel value="Details">
++              <TransactionDetails tx={tx} />
++            </Tabs.Panel>
++            <Tabs.Panel value="Ledger">
++              <TransactionLedger tx={tx} slot={slot} record={record} />
++            </Tabs.Panel>
++            <Tabs.Panel value="Grover">
++              {groverOpen && <GroverPanel tx={tx} slot={slot} totalTxs={totalTxs} />}
++            </Tabs.Panel>
++          </Tabs.Root>
+         ) : null}
+       </div>
+     </article>
