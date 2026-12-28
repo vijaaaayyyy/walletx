@@ -6,6 +6,7 @@ import { SEED_TRANSACTIONS, formatDate, SORT_OPTIONS, TYPE_OPTIONS, type Filters
 import { XIcon } from './icons'
 
 type FilterSheetProps = {
+  transactions: typeof SEED_TRANSACTIONS
   open: boolean
   filters: Filters
   resultCount: number
@@ -18,7 +19,8 @@ const activity = new Set(SEED_TRANSACTIONS.map(tx => tx.date.slice(0, 10)))
 const months = [...new Set([...activity].map(day => day.slice(0, 7)))].sort()
 const monthTitle = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' })
 
-function DateFilter({ filters: { from, to }, onChange }: Pick<FilterSheetProps, 'filters' | 'onChange'>) {
+function DateFilter({ transactions, filters: { from, to }, onChange }: Pick<FilterSheetProps, 'transactions' | 'filters' | 'onChange'>) {
+  const activity = new Set(transactions.map(tx => tx.date.slice(0, 10)))
   const [range, setRange] = useState(from !== to)
   const [month, setMonth] = useState((from || to).slice(0, 7) || months[months.length - 1])
   const first = new Date(month + '-01T12:00:00')
@@ -92,7 +94,7 @@ function parseAmount(raw: string): number | null {
   return Number.isFinite(value) && value >= 0 ? value : null
 }
 
-export function FilterSheet({ open, filters, resultCount, onChange, onReset, onClose }: FilterSheetProps) {
+export function FilterSheet({ transactions, open, filters, resultCount, onChange, onReset, onClose }: FilterSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -177,7 +179,7 @@ export function FilterSheet({ open, filters, resultCount, onChange, onReset, onC
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-4 pb-4 pt-1">
-          <DateFilter filters={filters} onChange={onChange} />
+          <DateFilter transactions={transactions} filters={filters} onChange={onChange} />
           <fieldset>
             <legend className="mb-1.5 text-[13px] text-muted-foreground">Type</legend>
             <div className="grid grid-cols-3 gap-0.5 rounded-[10px] bg-fill p-0.5">

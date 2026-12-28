@@ -19,24 +19,26 @@ import { cn } from '@/lib/utils'
 import { AboutSection } from './about-section'
 import { FilterSheet } from './filter-sheet'
 import { InfoIcon, SearchIcon, SlidersIcon, WalletIcon, XCircleIcon } from './icons'
+import { LedgerAccess } from './ledger-lock'
 import { LedgerSection, type LedgerStatus } from './ledger-section'
 import { TabBar } from './tab-bar'
 import { TransactionList } from './transaction-list'
 import { WalletCard } from './wallet-card'
 
-const seedTransactions = (): Transaction[] => SEED_TRANSACTIONS.map((tx) => ({ ...tx }))
+
 
 const IDLE_STATUS: LedgerStatus = {
   kind: 'idle',
   title: 'Not verified yet.',
   lines: [
-    `Press Verify ledger to recompute every hash from block 0 to block ${SEED_TRANSACTIONS.length - 1}.`,
+    'Press Verify ledger to check every visible sample record.',
   ],
 }
 
-export function WalletApp() {
+export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vaultButton: React.ReactNode }) {
+  const seedTransactions = () => SEED_TRANSACTIONS.filter(tx => !hiddenIds.includes(tx.id)).map(tx => ({ ...tx }))
   const [txs, setTxs] = useState<Transaction[]>(seedTransactions)
-  const [chain, setChain] = useState<ChainBlock[]>(() => buildChain(SEED_TRANSACTIONS))
+  const [chain, setChain] = useState<ChainBlock[]>(() => buildChain(seedTransactions()))
   const [filters, setFilters] = useState<Filters>({ ...DEFAULT_FILTERS })
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
   const [groverIds, setGroverIds] = useState<Set<string>>(new Set())
@@ -202,6 +204,7 @@ export function WalletApp() {
             <WalletIcon className="size-4" />
             WalletX <span className="text-xs font-medium text-muted-foreground">· Quantum Club demo</span>
           </span>
+          {vaultButton}
           <a
             href="#about"
             aria-label="About this demo"
@@ -211,6 +214,7 @@ export function WalletApp() {
           </a>
         </header>
 
+        <LedgerAccess>
         <main id="wallet" className="scroll-mt-2 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-10 lg:mt-5">
           <aside aria-labelledby="wallet-title" className="lg:sticky lg:top-6">
             <div className="mt-3 lg:mt-0">
@@ -415,6 +419,7 @@ export function WalletApp() {
             <AboutSection />
           </div>
         </main>
+        </LedgerAccess>
 
         <footer className="mt-10 border-t border-hairline pb-2 pt-4 text-[12px] leading-relaxed text-faint">
           All names, amounts and references are sample data made up for this demo.
@@ -422,6 +427,7 @@ export function WalletApp() {
       </div>
 
       <FilterSheet
+        transactions={txs}
         open={sheetOpen}
         filters={filters}
         resultCount={rows.length}

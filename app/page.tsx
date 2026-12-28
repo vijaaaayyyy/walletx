@@ -1,5 +1,5 @@
-import { WalletApp } from '@/components/wallet-app'
+import { PrivateWallet } from '@/components/private-vault'
 
 export default function Page() {
-  return <WalletApp />
+  return <PrivateWallet />
 }

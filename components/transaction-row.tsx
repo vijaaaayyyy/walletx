@@ -1,3 +1,4 @@
+import { LedgerGate } from './ledger-lock'
 import { useState } from 'react'
 import { Tabs } from '@base-ui/react/tabs'
 import { formatMoney, formatSignedAmount, type Transaction } from '@/lib/data'
@@ -179,7 +180,9 @@ function TransactionTabs({
         <TransactionDetails tx={tx} />
       </Tabs.Panel>
       <Tabs.Panel value="Ledger">
-        <TransactionLedger tx={tx} slot={slot} record={record} />
+        <LedgerGate>
+          <TransactionLedger tx={tx} slot={slot} record={record} />
+        </LedgerGate>
       </Tabs.Panel>
       <Tabs.Panel value="Grover">
         {groverOpen && <GroverPanel tx={tx} slot={slot} totalTxs={totalTxs} />}
