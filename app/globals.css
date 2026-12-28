@@ -160,3 +160,51 @@
     display: none;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .wallet-stack {
+    perspective: 1000px;
+    animation: wallet-arrive 480ms ease-out;
+  }
+
+  .wallet-back, .wallet-middle, .wallet-front {
+    transition: transform 460ms cubic-bezier(.2, .85, .25, 1.15);
+  }
+
+  .wallet-stack[data-spread="true"] {
+    --wallet-fan: 1;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .wallet-stack:hover:not(:has(button[aria-pressed]:hover)) {
+      --wallet-fan: 1;
+    }
+  }
+
+  .wallet-back {
+    transform: translateX(calc(-8% * var(--wallet-fan, 0))) rotate(calc(-6deg * var(--wallet-fan, 0)));
+  }
+
+  .wallet-middle {
+    transform: translateX(calc(4% * var(--wallet-fan, 0))) rotate(calc(4deg * var(--wallet-fan, 0)));
+  }
+
+  .wallet-front {
+    transform: translateY(calc(8px * var(--wallet-fan, 0))) rotateX(calc(3deg * var(--wallet-fan, 0)));
+  }
+
+  .wallet-front::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(115deg, transparent 32%, #ffffff16 50%, transparent 68%);
+    transform: translateX(calc(-100% + 200% * var(--wallet-fan, 0)));
+    transition: transform 720ms ease-in-out;
+  }
+
+  @keyframes wallet-arrive {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}

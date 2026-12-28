@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { formatMoney, formatSignedMoney } from '@/lib/data'
 import { ChipIcon, EyeIcon, EyeOffIcon } from './icons'
 
@@ -11,6 +12,14 @@ type WalletCardProps = {
 }
 
 export function WalletCard({ moneyIn, moneyOut, matchCount, totalCount, masked, onToggleMasked }: WalletCardProps) {
+  const [spread, setSpread] = useState(false)
+
+  useEffect(() => {
+    if (!spread) return
+    const timer = window.setTimeout(() => setSpread(false), 1100)
+    return () => window.clearTimeout(timer)
+  }, [spread])
+
   const net = moneyIn - moneyOut
   const netText = masked ? '••••••' : formatSignedMoney(net)
   const caption =
@@ -19,14 +28,20 @@ export function WalletCard({ moneyIn, moneyOut, matchCount, totalCount, masked, 
       : `${matchCount} of ${totalCount} transactions match`
 
   return (
-    <div className="relative mb-6 mt-5 pt-5">
-      <div aria-hidden="true" className="absolute inset-x-10 top-0 h-24 rounded-3xl bg-card-coral" />
-      <div aria-hidden="true" className="absolute inset-x-5 top-[10px] h-24 rounded-3xl bg-card-teal" />
+    <div className="wallet-stack relative mb-6 mt-5 pt-5" data-spread={spread}>
+      <div aria-hidden="true" className="wallet-back absolute inset-x-10 top-0 h-24 rounded-3xl bg-card-coral" />
+      <div aria-hidden="true" className="wallet-middle absolute inset-x-5 top-[10px] h-24 rounded-3xl bg-card-teal" />
 
       <section
         aria-label="Wallet summary"
-        className="relative overflow-hidden rounded-3xl bg-card-dark p-5 text-on-dark shadow-[0_18px_30px_-18px_rgba(0,0,0,0.55),0_2px_6px_rgba(0,0,0,0.16)]"
+        className="wallet-front relative overflow-hidden rounded-3xl bg-card-dark p-5 text-on-dark shadow-[0_18px_30px_-18px_rgba(0,0,0,0.55),0_2px_6px_rgba(0,0,0,0.16)]"
       >
+        <button
+          type="button"
+          aria-label="Fan out wallet cards"
+          onClick={() => setSpread(true)}
+          className="wallet-trigger absolute inset-0 z-10 rounded-3xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white motion-reduce:hidden"
+        />
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-2.5">
             <ChipIcon className="h-[26px] w-[34px] text-on-dark/80" />
@@ -37,7 +52,7 @@ export function WalletCard({ moneyIn, moneyOut, matchCount, totalCount, masked, 
             onClick={onToggleMasked}
             aria-pressed={masked}
             aria-label={masked ? 'Show amounts' : 'Hide amounts'}
-            className="grid size-9 place-items-center rounded-full bg-on-dark/12 text-on-dark transition-colors hover:bg-on-dark/20 active:bg-on-dark/25"
+            className="relative z-20 grid size-9 place-items-center rounded-full bg-on-dark/12 text-on-dark transition-colors hover:bg-on-dark/20 active:bg-on-dark/25"
           >
             {masked ? <EyeOffIcon className="size-[18px]" /> : <EyeIcon className="size-[18px]" />}
           </button>
