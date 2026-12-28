@@ -1,0 +1,561 @@
+diff --git a/README.md b/README.md
+index b4d0567..9087286 100644
+--- a/README.md
++++ b/README.md
+@@ -4,8 +4,8 @@ A small Next.js demo wallet app that shows sample transactions with search/filte
+ 
+ ## Features
+ 
+-- **Transaction wallet UI** — browse, search, and filter 12 sample transactions (category, type, amount/date range, sort).
+-- **Grover search demo** — simulated 4-qubit (16-slot) Grover search showing probability amplification for a selected transaction.
++- **Transaction wallet UI** — browse, search, and filter 100 sample transactions (category, type, amount/date range, sort).
++- **Grover search demo** — simulated 7-qubit (128-slot) Grover search showing probability amplification for a selected transaction.
+ - **Hash-chain ledger demo** — SHA-256 chained transaction records; verify integrity, tamper with an entry, rebuild, or reset.
+ 
+ ## Tech stack
+diff --git a/app/layout.tsx b/app/layout.tsx
+index 3d075cd..701b84f 100644
+--- a/app/layout.tsx
++++ b/app/layout.tsx
+@@ -10,7 +10,7 @@ const inter = Inter({
+ 
+ const title = 'Mock Wallet — search, Grover search & hash-chain demo'
+ const description =
+-  'Search 12 sample wallet transactions, run a simulated Grover search over a 16-slot register, and test a hash-chained ledger that catches edits.'
++  'Search 100 sample wallet transactions, run a simulated Grover search over a 128-slot register, and test a hash-chained ledger that catches edits.'
+ 
+ export const metadata: Metadata = {
+   title: {
+diff --git a/components/about-section.tsx b/components/about-section.tsx
+index 59da7da..feb344c 100644
+--- a/components/about-section.tsx
++++ b/components/about-section.tsx
+@@ -12,8 +12,8 @@ export function AboutSection() {
+         <article className="rounded-2xl bg-surface p-4">
+           <h3 className="text-[15px] font-semibold tracking-[-0.01em]">What you can do here</h3>
+           <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">
+-            Search, filter and sort 12 sample transactions in the Wallet tab. Open any row to see its ledger
+-            record, and run a simulated Grover search that finds it in 3 steps. The Ledger tab lets you edit a
++            Search, filter and sort 100 sample transactions in the Wallet tab. Open any row to see its ledger
++            record, and run a simulated Grover search that boosts its probability over 8 iterations. The Ledger tab lets you edit a
+             record and check whether the hash chain notices.
+           </p>
+         </article>
+@@ -24,7 +24,7 @@ export function AboutSection() {
+             <li>Search, filters, sorting and the ledger math run entirely in your browser.</li>
+             <li>The hash chain uses real SHA-256 with a fixed JSON key order.</li>
+             <li>
+-              Grover&apos;s algorithm is simulated classically with 16 probability amplitudes (4 qubits, 3
++              Grover&apos;s algorithm is simulated classically with 128 probability amplitudes (7 qubits, 8
+               iterations). It is not running on quantum hardware.
+             </li>
+             <li>All transactions, merchants and references are fictional sample data.</li>
+diff --git a/components/filter-sheet.tsx b/components/filter-sheet.tsx
+index da9cedf..57496fc 100644
+--- a/components/filter-sheet.tsx
++++ b/components/filter-sheet.tsx
+@@ -50,7 +50,7 @@ function DateFilter({ transactions, filters: { from, to }, onChange }: Pick<Filt
+         </div>
+         <button className="text-sm font-medium text-brand-ink" onClick={clear}>Clear</button>
+       </div>
+-      <div className="my-2 flex justify-center gap-2">
++      <div className="my-2 grid grid-cols-2 gap-1 sm:grid-cols-4">
+         {months.map(m => (
+           <button key={m} className={choice} aria-pressed={m === month} onClick={() => setMonth(m)}>
+             {monthTitle.format(new Date(m + '-01T12:00:00'))}
+diff --git a/components/grover-panel.tsx b/components/grover-panel.tsx
+index fa6bd60..b8f3689 100644
+--- a/components/grover-panel.tsx
++++ b/components/grover-panel.tsx
+@@ -1,12 +1,11 @@
+ 'use client'
+ 
+-import { useEffect, useMemo, useState } from 'react'
++import { useMemo, useState } from 'react'
+ import { formatMoney, type Transaction } from '@/lib/data'
+ import { GROVER_QUBITS, GROVER_SLOTS, groverSimulate } from '@/lib/grover'
+ import { cn } from '@/lib/utils'
+ import { BarsIcon } from './icons'
+ 
+-const BAR_AREA = 88
+ 
+ type GroverPanelProps = {
+   tx: Transaction
+@@ -16,19 +15,17 @@ type GroverPanelProps = {
+ 
+ export function GroverPanel({ tx, slot, totalTxs }: GroverPanelProps) {
+   const sim = useMemo(() => groverSimulate(slot), [slot])
+-  const [grown, setGrown] = useState(false)
+-
+-  useEffect(() => {
+-    const frame = requestAnimationFrame(() => setGrown(true))
+-    return () => cancelAnimationFrame(frame)
+-  }, [])
++  const [iteration, setIteration] = useState(sim.iterations)
++  const probabilities = iteration === 0
++    ? Array<number>(GROVER_SLOTS).fill(1 / GROVER_SLOTS)
++    : sim.steps[iteration - 1].probs
+ 
+   const paddingSlots = GROVER_SLOTS - totalTxs
+-  const finalPct = (sim.success * 100).toFixed(1)
+-  const failPct = (100 - sim.success * 100).toFixed(1)
++  const finalPct = (sim.success * 100).toFixed(2)
++  const failPct = (100 - sim.success * 100).toFixed(2)
+ 
+   const comparison: [string, string][] = [
+-    ['Classical search (16 unsorted slots)', 'about 8 checks on average'],
++    [`Uniform scan of ${GROVER_SLOTS} slots`, `${(GROVER_SLOTS + 1) / 2} checks on average`],
+     ['Grover (this simulation)', `${sim.iterations} iterations`],
+     ['Success probability', `${finalPct}%`],
+   ]
+@@ -44,67 +41,35 @@ export function GroverPanel({ tx, slot, totalTxs }: GroverPanelProps) {
+         slots) · target = slot {slot} ({tx.id}) · {sim.iterations} iterations
+       </p>
+ 
+-      <div className="mt-3 grid gap-2">
+-        {sim.steps.map((step) => {
+-          const pct = (step.probs[slot] * 100).toFixed(1)
+-          return (
+-            <figure key={step.iteration} className="rounded-xl border border-hairline bg-surface p-2.5">
+-              <figcaption className="mb-1.5 flex items-baseline justify-between gap-2 text-[11.5px] text-muted-foreground">
+-                <span>
+-                  Iteration {step.iteration} of {sim.iterations}
+-                </span>
+-                <b className="font-mono text-[11px] font-semibold text-foreground">p(target) {pct}%</b>
+-              </figcaption>
+-
+-              <div
+-                role="img"
+-                aria-label={`Bar chart of 16 slot probabilities after iteration ${step.iteration}. Target slot ${slot} has probability ${pct} percent.`}
+-                className="flex h-[104px] gap-[2px]"
+-              >
+-                {step.probs.map((probability, index) => {
+-                  const isTarget = index === slot
+-                  const isPadding = index >= totalTxs
+-                  const height = Math.max(2, Math.round(probability * BAR_AREA))
+-                  return (
+-                    <div key={index} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-[2px]">
+-                      <span
+-                        className={cn(
+-                          'h-[12px] text-[9px] font-semibold leading-[12px] text-brand-ink',
+-                          isTarget ? 'visible' : 'invisible',
+-                        )}
+-                      >
+-                        {(probability * 100).toFixed(0)}%
+-                      </span>
+-                      <div
+-                        style={{ height: grown ? `${height}px` : '2px' }}
+-                        className={cn(
+-                          'w-full rounded-t-[3px] transition-[height] duration-500 ease-out',
+-                          isTarget ? 'bg-brand' : isPadding ? 'bg-hairline' : 'bg-fill-strong',
+-                        )}
+-                      />
+-                    </div>
+-                  )
+-                })}
+-              </div>
+-
+-              <div className="mt-1 grid gap-[2px]" style={{ gridTemplateColumns: `repeat(${GROVER_SLOTS}, minmax(0, 1fr))` }}>
+-                {sim.steps[0].probs.map((_, index) => (
+-                  <span
+-                    key={index}
+-                    aria-hidden="true"
+-                    className={cn(
+-                      'text-center font-mono text-[9px] leading-[15px]',
+-                      index === slot ? 'font-bold text-brand-ink' : 'text-faint',
+-                    )}
+-                  >
+-                    {index}
+-                  </span>
+-                ))}
+-              </div>
+-            </figure>
+-          )
+-        })}
+-      </div>
++      <figure className="mt-3 rounded-xl bg-surface p-3">
++        <figcaption className="mb-2 text-xs font-semibold">Target probability by iteration</figcaption>
++        {[1 / GROVER_SLOTS, ...sim.steps.map(step => step.probs[slot])].map((prob, i) => (
++          <button
++            key={i}
++            type="button"
++            aria-pressed={iteration === i}
++            onClick={() => setIteration(i)}
++            className="grid min-h-8 w-full grid-cols-[3rem_1fr_4rem] items-center gap-1 rounded-md px-1 text-xs tabular-nums hover:bg-fill aria-pressed:bg-brand-soft"
++          >
++            <span>{i ? `Step ${i}` : 'Start'}</span>
++            <span className="h-2 overflow-hidden rounded-full bg-fill">
++              <span className="block h-full rounded-full bg-brand transition-[width]" style={{ width: `${prob * 100}%` }} />
++            </span>
++            <span className="text-right">{(prob * 100).toFixed(2)}%</span>
++          </button>
++        ))}
++        <p className="mt-3 text-xs text-muted-foreground">Step {iteration} · Slots 0–{GROVER_SLOTS - 1} in row order</p>
++        <div className="mt-2 grid grid-cols-[repeat(16,minmax(0,1fr))] gap-1" aria-hidden="true">
++          {probabilities.map((prob, i) => (
++            <span key={i} title={`Slot ${i} · ${(prob * 100).toFixed(3)}%`}
++              className={cn('h-3 rounded-sm', i === slot && 'outline-2 outline-foreground')}
++              style={{ backgroundColor: `color-mix(in srgb, var(--brand) ${Math.sqrt(prob) * 100}%, var(--fill))` }} />
++          ))}
++        </div>
++        <p className="mt-2 text-xs" aria-live="polite">
++          Outlined slot {slot} · {(probabilities[slot] * 100).toFixed(2)}% probability
++        </p>
++      </figure>
+ 
+       <div className="mt-2.5 rounded-xl border border-hairline bg-surface p-3">
+         <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-faint">
+@@ -123,14 +88,13 @@ export function GroverPanel({ tx, slot, totalTxs }: GroverPanelProps) {
+         {comparison.map(([label, value]) => (
+           <li key={label} className="flex items-baseline justify-between gap-3 px-3 py-2 text-[13px] text-muted-foreground">
+             <span>{label}</span>
+-            <b className="shrink-0 text-right font-semibold tabular-nums text-foreground">{value}</b>
++            <b className="text-right font-semibold tabular-nums text-foreground">{value}</b>
+           </li>
+         ))}
+       </ul>
+ 
+       <p className="mt-2.5 text-[12px] leading-relaxed text-faint">
+-        <b className="font-semibold text-muted-foreground">Simulated on a classical computer.</b> A real speedup
+-        only matters for huge unsorted data. For 12 items a normal search is faster.
++        <b className="font-semibold text-muted-foreground">Simulated on a classical computer.</b> The chart shows probability amplification for a selected record. The search box uses ordinary filtering.
+       </p>
+     </div>
+   )
+diff --git a/components/ledger-section.tsx b/components/ledger-section.tsx
+index b68c2ec..87f9acc 100644
+--- a/components/ledger-section.tsx
++++ b/components/ledger-section.tsx
+@@ -94,7 +94,7 @@ export function LedgerSection({
+           <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-faint">
+             Chain · {chain.length} blocks
+           </p>
+-          <ol className="mt-2 flex flex-wrap gap-1.5">
++          <ol tabIndex={0} aria-label="Ledger blocks" className="mt-2 grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto p-1 sm:grid-cols-5 lg:grid-cols-6">
+             {chain.map((rec, index) => {
+               const broken = brokenBlocks.has(index)
+               return (
+@@ -102,13 +102,13 @@ export function LedgerSection({
+                   key={rec.id}
+                   title={`Block ${index} · ${rec.id}\nhash: ${rec.hash}\nprev: ${rec.prevHash}`}
+                   className={cn(
+-                    'min-w-[78px] rounded-lg border px-2 py-1.5 font-mono',
++                    'min-w-0 rounded-lg border px-2 py-1.5 font-mono',
+                     broken ? 'border-danger bg-danger-soft' : 'border-hairline bg-surface',
+                     index === firstBroken && 'ring-2 ring-danger/40',
+                   )}
+                 >
+                   <span className={cn('block text-[9.5px] leading-tight', broken ? 'text-danger' : 'text-faint')}>
+-                    block {index}
++                    block {index}{broken ? ' !' : ''}
+                   </span>
+                   <span
+                     className={cn(
+diff --git a/components/private-vault.tsx b/components/private-vault.tsx
+index 37a589d..5419bc9 100644
+--- a/components/private-vault.tsx
++++ b/components/private-vault.tsx
+@@ -218,12 +218,14 @@ export function PrivateWallet() {
+                   ) : mode === 'samples' ? (
+                     <>
+                       <p>Checked samples move out of the public view. Their original values remain public in the source. Changing the selection resets wallet filters and the ledger demo.</p>
++                      <div className="max-h-[40dvh] space-y-3 overflow-y-auto rounded-xl bg-fill p-3">
+                       {SEED_TRANSACTIONS.map(tx => (
+                         <label key={tx.id} className="flex items-center gap-3">
+                           <input className="size-5 shrink-0" type="checkbox" name="hide" value={tx.id} defaultChecked={hidden.includes(tx.id)} />
+-                          {tx.merchant} · {formatDate(tx.date)}
++                          {tx.merchant} · {formatDate(tx.date)} · {formatSignedAmount(tx)}
+                         </label>
+                       ))}
++                      </div>
+                     </>
+                   ) : (
+                     <>
+diff --git a/components/wallet-app.tsx b/components/wallet-app.tsx
+index 501a236..97cbbad 100644
+--- a/components/wallet-app.tsx
++++ b/components/wallet-app.tsx
+@@ -25,7 +25,7 @@ import { TabBar } from './tab-bar'
+ import { TransactionList } from './transaction-list'
+ import { WalletCard } from './wallet-card'
+ 
+-
++const PAGE_SIZE = 10
+ 
+ const IDLE_STATUS: LedgerStatus = {
+   kind: 'idle',
+@@ -51,7 +51,20 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
+   const filterButtonRef = useRef<HTMLButtonElement>(null)
+   const searchInputRef = useRef<HTMLInputElement>(null)
+ 
++  const [pageIndex, setPageIndex] = useState(0)
+   const rows = useMemo(() => filterTransactions(txs, filters), [txs, filters])
++  const pageCount = Math.ceil(rows.length / PAGE_SIZE)
++  const page = Math.min(pageIndex, Math.max(0, pageCount - 1))
++  const start = page * PAGE_SIZE
++  const pageRows = rows.slice(start, start + PAGE_SIZE)
++  const listTitle = useRef<HTMLHeadingElement>(null)
++
++  function goToPage(next: number) {
++    setPageIndex(next)
++    listTitle.current?.focus({ preventScroll: true })
++    listTitle.current?.scrollIntoView({ block: 'start' })
++  }
++
+   const terms = useMemo(() => transactionTerms(filters.query), [filters.query])
+   const slotById = useMemo(() => new Map(txs.map((tx, index) => [tx.id, index])), [txs])
+   const totals = useMemo(() => {
+@@ -70,10 +83,12 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
+     (filters.from || filters.to ? 1 : 0)
+ 
+   const patchFilters = useCallback((patch: Partial<Filters>) => {
++    setPageIndex(0)
+     setFilters((current) => ({ ...current, ...patch }))
+   }, [])
+ 
+   const resetFilters = useCallback(() => {
++    setPageIndex(0)
+     setFilters({ ...DEFAULT_FILTERS })
+   }, [])
+ 
+@@ -330,7 +345,7 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
+                       Clear date
+                     </button>
+                   ) : (
+-                    <span className="text-xs text-muted-foreground lg:hidden">Nov – Dec 2026</span>
++                    <span className="text-xs text-muted-foreground lg:hidden">Sep – Dec 2026</span>
+                   )}
+                   {(activeSheetFilters || filters.query || filters.category !== 'all' || filters.sort !== 'newest') ? (
+                     <button className="ml-auto py-2 font-medium text-brand-ink" onClick={resetFilters}>Reset all</button>
+@@ -379,19 +394,19 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
+               </p>
+ 
+               <section aria-labelledby="tx-list-title" className="mt-4">
+-                <div className="mb-2 flex items-baseline justify-between gap-3">
+-                  <h2 id="tx-list-title" className="text-[20px] font-bold tracking-[-0.02em]">
++                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-1">
++                  <h2 id="tx-list-title" ref={listTitle} tabIndex={-1} className="scroll-mt-52 text-[20px] font-bold tracking-[-0.02em]">
+                     {filters.query.trim() ? 'Search results' : 'Transactions'}
+                   </h2>
+                   <p role="status" aria-live="polite" className="text-[13px] text-faint">
+-                    Showing{' '}
+-                    <span className="font-semibold tabular-nums text-muted-foreground">{rows.length}</span> of{' '}
+-                    {txs.length}
++                    {pageCount > 1 ? `${start + 1}–${start + pageRows.length} of ` : 'Showing '}
++                    <span className="font-semibold tabular-nums text-muted-foreground">{rows.length}</span>
++                    {rows.length !== txs.length && ' matches'}
+                   </p>
+                 </div>
+ 
+                 <TransactionList
+-                  rows={rows}
++                  rows={pageRows}
+                   query={filters.query.trim()}
+                   terms={terms}
+                   chain={chain}
+@@ -402,6 +417,20 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
+                   onToggle={toggleExpanded}
+                   onToggleGrover={toggleGrover}
+                 />
++                {pageCount > 1 && (
++                  <nav aria-label="Transaction pages" className="mt-3 flex items-center justify-between gap-1 text-sm">
++                    <button disabled={page === 0} onClick={() => goToPage(page - 1)}
++                      className="h-11 rounded-xl bg-surface px-3 font-medium text-brand-ink disabled:opacity-40">Previous</button>
++                    <select aria-label="Transaction page" className="min-w-0 rounded-xl bg-fill p-2"
++                      value={page} onChange={event => goToPage(Number(event.target.value))}>
++                      {Array.from({ length: pageCount }, (_, i) => (
++                        <option key={i} value={i}>Page {i + 1} of {pageCount}</option>
++                      ))}
++                    </select>
++                    <button disabled={page + 1 === pageCount} onClick={() => goToPage(page + 1)}
++                      className="h-11 rounded-xl bg-surface px-3 font-medium text-brand-ink disabled:opacity-40">Next</button>
++                  </nav>
++                )}
+               </section>
+             </section>
+ 
+diff --git a/lib/data.ts b/lib/data.ts
+index 6889686..47bf429 100644
+--- a/lib/data.ts
++++ b/lib/data.ts
+@@ -50,6 +50,94 @@ export const SEED_TRANSACTIONS: Transaction[] = [
+   { id: 'TX-1010', date: '2026-12-12T00:30:00', type: 'debit', category: 'Subscriptions', merchant: 'Spotify Premium', amount: 119, method: 'Card ending 4417', ref: 'SPT-1004517', note: 'Student plan, auto-renewed' },
+   { id: 'TX-1011', date: '2026-12-18T16:05:00', type: 'debit', category: 'Food & Drink', merchant: 'Blue Tokai Coffee', amount: 450, method: 'UPI', ref: 'UPI-8829971', note: 'Cold brew, Koramangala outlet' },
+   { id: 'TX-1012', date: '2026-12-22T11:52:00', type: 'credit', category: 'Income', merchant: 'Freelance invoice 014', amount: 3500, method: 'Bank transfer', ref: 'NEFT-9907754', note: 'Logo redesign for a club poster' },
++  { id: 'TX-1013', date: '2026-09-05T13:05:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 218, method: 'UPI', ref: 'WX-1013-89534', note: 'Lunch bowl' },
++  { id: 'TX-1014', date: '2026-09-22T20:45:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 384, method: 'UPI', ref: 'WX-1014-43921', note: 'Dinner delivery' },
++  { id: 'TX-1015', date: '2026-10-05T09:08:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 158, method: 'UPI', ref: 'WX-1015-55125', note: 'Breakfast' },
++  { id: 'TX-1016', date: '2026-10-23T21:54:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 312, method: 'UPI', ref: 'WX-1016-18477', note: 'Dosa and juice' },
++  { id: 'TX-1017', date: '2026-11-06T12:09:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 288, method: 'UPI', ref: 'WX-1017-64528', note: 'Lunch delivery' },
++  { id: 'TX-1018', date: '2026-11-20T18:21:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 190, method: 'UPI', ref: 'WX-1018-37558', note: 'Evening snacks' },
++  { id: 'TX-1019', date: '2026-12-10T08:19:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 165, method: 'UPI', ref: 'WX-1019-99304', note: 'Breakfast before class' },
++  { id: 'TX-1020', date: '2026-12-10T13:21:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 450, method: 'UPI', ref: 'WX-1020-20035', note: 'Team lunch' },
++  { id: 'TX-1021', date: '2026-12-10T20:36:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 329, method: 'UPI', ref: 'WX-1021-32354', note: 'Dinner delivery' },
++  { id: 'TX-1022', date: '2026-12-13T11:29:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 205, method: 'UPI', ref: 'WX-1022-91173', note: 'Brunch' },
++  { id: 'TX-1023', date: '2026-12-16T20:00:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 389, method: 'UPI', ref: 'WX-1023-39253', note: 'Pizza order' },
++  { id: 'TX-1024', date: '2026-12-21T15:09:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 149, method: 'UPI', ref: 'WX-1024-86562', note: 'Tea and snacks' },
++  { id: 'TX-1025', date: '2026-12-26T19:29:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 515, method: 'UPI', ref: 'WX-1025-17002', note: 'Weekend dinner' },
++  { id: 'TX-1026', date: '2026-09-01T16:20:00', type: 'credit', category: 'Income', merchant: 'Orbit Studio', amount: 8500, method: 'Bank transfer', ref: 'WX-1026-21924', note: 'Internship salary' },
++  { id: 'TX-1027', date: '2026-09-07T09:26:00', type: 'debit', category: 'Bills & Utilities', merchant: 'Jio Fiber', amount: 707, method: 'Auto-debit', ref: 'WX-1027-72343', note: 'Broadband plan' },
++  { id: 'TX-1028', date: '2026-09-15T09:25:00', type: 'debit', category: 'Subscriptions', merchant: 'YouTube Premium', amount: 89, method: 'Auto-debit', ref: 'WX-1028-46389', note: 'Student membership' },
++  { id: 'TX-1029', date: '2026-09-19T19:21:00', type: 'credit', category: 'Shopping', merchant: 'Myntra', amount: 699, method: 'Card ending 4417', ref: 'WX-1029-28012', note: 'Refund for returned shirt' },
++  { id: 'TX-1030', date: '2026-10-01T08:01:00', type: 'credit', category: 'Income', merchant: 'Orbit Studio', amount: 8500, method: 'Bank transfer', ref: 'WX-1030-28973', note: 'Internship salary' },
++  { id: 'TX-1031', date: '2026-10-07T16:14:00', type: 'debit', category: 'Bills & Utilities', merchant: 'Jio Fiber', amount: 707, method: 'Auto-debit', ref: 'WX-1031-22170', note: 'Broadband plan' },
++  { id: 'TX-1032', date: '2026-10-15T10:21:00', type: 'debit', category: 'Subscriptions', merchant: 'YouTube Premium', amount: 89, method: 'Auto-debit', ref: 'WX-1032-10825', note: 'Student membership' },
++  { id: 'TX-1033', date: '2026-10-19T20:40:00', type: 'credit', category: 'Shopping', merchant: 'Myntra', amount: 699, method: 'Card ending 4417', ref: 'WX-1033-55732', note: 'Refund for returned shirt' },
++  { id: 'TX-1034', date: '2026-11-01T17:35:00', type: 'credit', category: 'Income', merchant: 'Orbit Studio', amount: 8500, method: 'Bank transfer', ref: 'WX-1034-30965', note: 'Internship salary' },
++  { id: 'TX-1035', date: '2026-11-07T19:43:00', type: 'debit', category: 'Bills & Utilities', merchant: 'Jio Fiber', amount: 707, method: 'Auto-debit', ref: 'WX-1035-50811', note: 'Broadband plan' },
++  { id: 'TX-1036', date: '2026-11-15T16:11:00', type: 'debit', category: 'Subscriptions', merchant: 'YouTube Premium', amount: 89, method: 'Auto-debit', ref: 'WX-1036-80617', note: 'Student membership' },
++  { id: 'TX-1037', date: '2026-11-19T15:25:00', type: 'credit', category: 'Shopping', merchant: 'Myntra', amount: 699, method: 'Card ending 4417', ref: 'WX-1037-97119', note: 'Refund for returned shirt' },
++  { id: 'TX-1038', date: '2026-12-01T15:21:00', type: 'credit', category: 'Income', merchant: 'Orbit Studio', amount: 8500, method: 'Bank transfer', ref: 'WX-1038-82807', note: 'Internship salary' },
++  { id: 'TX-1039', date: '2026-12-07T22:33:00', type: 'debit', category: 'Bills & Utilities', merchant: 'Jio Fiber', amount: 707, method: 'Auto-debit', ref: 'WX-1039-47751', note: 'Broadband plan' },
++  { id: 'TX-1040', date: '2026-12-15T18:13:00', type: 'debit', category: 'Subscriptions', merchant: 'YouTube Premium', amount: 89, method: 'Auto-debit', ref: 'WX-1040-83209', note: 'Student membership' },
++  { id: 'TX-1041', date: '2026-12-19T21:57:00', type: 'credit', category: 'Shopping', merchant: 'Myntra', amount: 699, method: 'Card ending 4417', ref: 'WX-1041-76389', note: 'Refund for returned shirt' },
++  { id: 'TX-1042', date: '2026-10-10T09:56:00', type: 'debit', category: 'Transport', merchant: 'Namma Metro', amount: 300, method: 'Card ending 4417', ref: 'WX-1042-76595', note: 'Travel card recharge' },
++  { id: 'TX-1043', date: '2026-12-27T08:05:00', type: 'debit', category: 'Transport', merchant: 'Uber', amount: 236, method: 'UPI', ref: 'WX-1043-28111', note: 'Ride to campus' },
++  { id: 'TX-1044', date: '2026-11-05T12:51:00', type: 'debit', category: 'Shopping', merchant: 'Blinkit', amount: 582, method: 'UPI', ref: 'WX-1044-89442', note: 'Groceries and supplies' },
++  { id: 'TX-1045', date: '2026-11-23T17:50:00', type: 'debit', category: 'Food & Drink', merchant: 'Campus Canteen', amount: 95, method: 'UPI', ref: 'WX-1045-67286', note: 'Lunch and lime soda' },
++  { id: 'TX-1046', date: '2026-11-18T11:13:00', type: 'debit', category: 'Transport', merchant: 'IRCTC', amount: 890, method: 'Card ending 4417', ref: 'WX-1046-27606', note: 'Train reservation' },
++  { id: 'TX-1047', date: '2026-12-16T20:58:00', type: 'debit', category: 'Shopping', merchant: 'Lakeside Books', amount: 655, method: 'UPI', ref: 'WX-1047-86298', note: 'Course materials' },
++  { id: 'TX-1048', date: '2026-10-01T08:44:00', type: 'debit', category: 'Transfer', merchant: 'Kiran', amount: 150, method: 'UPI', ref: 'WX-1048-12362', note: 'Share of dinner bill' },
++  { id: 'TX-1049', date: '2026-11-20T13:25:00', type: 'debit', category: 'Bills & Utilities', merchant: 'BESCOM', amount: 965, method: 'UPI', ref: 'WX-1049-63595', note: 'Electricity payment' },
++  { id: 'TX-1050', date: '2026-12-15T14:30:00', type: 'debit', category: 'Food & Drink', merchant: 'Chai Point', amount: 75, method: 'Card ending 4417', ref: 'WX-1050-67693', note: 'Tea break' },
++  { id: 'TX-1051', date: '2026-11-13T12:27:00', type: 'debit', category: 'Shopping', merchant: 'Decathlon', amount: 599, method: 'UPI', ref: 'WX-1051-15216', note: 'Sports equipment' },
++  { id: 'TX-1052', date: '2026-12-08T13:55:00', type: 'debit', category: 'Transport', merchant: 'Rapido', amount: 95, method: 'UPI', ref: 'WX-1052-77654', note: 'Ride to metro station' },
++  { id: 'TX-1053', date: '2026-11-16T09:56:00', type: 'debit', category: 'Shopping', merchant: 'Campus Print Hub', amount: 120, method: 'UPI', ref: 'WX-1053-64892', note: 'Lab report printing' },
++  { id: 'TX-1054', date: '2026-10-16T15:32:00', type: 'credit', category: 'Transfer', merchant: 'Meera', amount: 160, method: 'Card ending 4417', ref: 'WX-1054-31246', note: 'Shared cab fare' },
++  { id: 'TX-1055', date: '2026-10-26T22:34:00', type: 'debit', category: 'Shopping', merchant: 'BigBasket', amount: 728, method: 'UPI', ref: 'WX-1055-33989', note: 'Weekly groceries' },
++  { id: 'TX-1056', date: '2026-10-04T18:16:00', type: 'debit', category: 'Food & Drink', merchant: 'Indian Coffee House', amount: 165, method: 'UPI', ref: 'WX-1056-32652', note: 'Breakfast and coffee' },
++  { id: 'TX-1057', date: '2026-09-22T14:14:00', type: 'debit', category: 'Transport', merchant: 'Namma Metro', amount: 300, method: 'UPI', ref: 'WX-1057-10195', note: 'Travel card recharge' },
++  { id: 'TX-1058', date: '2026-11-04T21:37:00', type: 'debit', category: 'Transport', merchant: 'Uber', amount: 236, method: 'Card ending 4417', ref: 'WX-1058-49805', note: 'Ride to campus' },
++  { id: 'TX-1059', date: '2026-10-09T21:08:00', type: 'debit', category: 'Shopping', merchant: 'Blinkit', amount: 640, method: 'UPI', ref: 'WX-1059-53175', note: 'Groceries and supplies' },
++  { id: 'TX-1060', date: '2026-11-24T11:25:00', type: 'debit', category: 'Food & Drink', merchant: 'Campus Canteen', amount: 110, method: 'UPI', ref: 'WX-1060-19299', note: 'Lunch and lime soda' },
++  { id: 'TX-1061', date: '2026-12-22T11:54:00', type: 'debit', category: 'Transport', merchant: 'IRCTC', amount: 890, method: 'UPI', ref: 'WX-1061-65928', note: 'Train reservation' },
++  { id: 'TX-1062', date: '2026-10-18T17:25:00', type: 'debit', category: 'Shopping', merchant: 'Lakeside Books', amount: 245, method: 'Card ending 4417', ref: 'WX-1062-52363', note: 'Course materials' },
++  { id: 'TX-1063', date: '2026-11-10T19:39:00', type: 'debit', category: 'Transfer', merchant: 'Kiran', amount: 220, method: 'UPI', ref: 'WX-1063-74120', note: 'Share of dinner bill' },
++  { id: 'TX-1064', date: '2026-11-11T21:56:00', type: 'debit', category: 'Bills & Utilities', merchant: 'BESCOM', amount: 752, method: 'UPI', ref: 'WX-1064-16486', note: 'Electricity payment' },
++  { id: 'TX-1065', date: '2026-09-06T11:27:00', type: 'debit', category: 'Food & Drink', merchant: 'Chai Point', amount: 125, method: 'UPI', ref: 'WX-1065-35867', note: 'Tea break' },
++  { id: 'TX-1066', date: '2026-10-28T09:24:00', type: 'debit', category: 'Shopping', merchant: 'Decathlon', amount: 599, method: 'Card ending 4417', ref: 'WX-1066-93372', note: 'Sports equipment' },
++  { id: 'TX-1067', date: '2026-09-18T19:52:00', type: 'debit', category: 'Transport', merchant: 'Rapido', amount: 68, method: 'UPI', ref: 'WX-1067-37299', note: 'Ride to metro station' },
++  { id: 'TX-1068', date: '2026-12-28T16:15:00', type: 'debit', category: 'Shopping', merchant: 'Campus Print Hub', amount: 120, method: 'UPI', ref: 'WX-1068-80357', note: 'Lab report printing' },
++  { id: 'TX-1069', date: '2026-12-11T10:53:00', type: 'credit', category: 'Transfer', merchant: 'Meera', amount: 110, method: 'UPI', ref: 'WX-1069-83366', note: 'Shared cab fare' },
++  { id: 'TX-1070', date: '2026-11-14T10:13:00', type: 'debit', category: 'Shopping', merchant: 'BigBasket', amount: 672, method: 'Card ending 4417', ref: 'WX-1070-58841', note: 'Weekly groceries' },
++  { id: 'TX-1071', date: '2026-11-28T20:53:00', type: 'debit', category: 'Food & Drink', merchant: 'Indian Coffee House', amount: 135, method: 'UPI', ref: 'WX-1071-26162', note: 'Breakfast and coffee' },
++  { id: 'TX-1072', date: '2026-10-08T15:46:00', type: 'debit', category: 'Transport', merchant: 'Namma Metro', amount: 300, method: 'UPI', ref: 'WX-1072-99649', note: 'Travel card recharge' },
++  { id: 'TX-1073', date: '2026-09-09T17:58:00', type: 'debit', category: 'Transport', merchant: 'Uber', amount: 210, method: 'UPI', ref: 'WX-1073-45144', note: 'Ride to campus' },
++  { id: 'TX-1074', date: '2026-12-05T12:16:00', type: 'debit', category: 'Shopping', merchant: 'Blinkit', amount: 582, method: 'Card ending 4417', ref: 'WX-1074-63913', note: 'Groceries and supplies' },
++  { id: 'TX-1075', date: '2026-10-25T13:49:00', type: 'debit', category: 'Food & Drink', merchant: 'Campus Canteen', amount: 85, method: 'UPI', ref: 'WX-1075-59246', note: 'Lunch and lime soda' },
++  { id: 'TX-1076', date: '2026-09-25T11:11:00', type: 'debit', category: 'Transport', merchant: 'IRCTC', amount: 675, method: 'UPI', ref: 'WX-1076-16150', note: 'Train reservation' },
++  { id: 'TX-1077', date: '2026-12-20T13:37:00', type: 'debit', category: 'Shopping', merchant: 'Lakeside Books', amount: 655, method: 'UPI', ref: 'WX-1077-97001', note: 'Course materials' },
++  { id: 'TX-1078', date: '2026-12-17T21:45:00', type: 'debit', category: 'Transfer', merchant: 'Kiran', amount: 220, method: 'Card ending 4417', ref: 'WX-1078-65085', note: 'Share of dinner bill' },
++  { id: 'TX-1079', date: '2026-10-27T16:17:00', type: 'debit', category: 'Bills & Utilities', merchant: 'BESCOM', amount: 814, method: 'UPI', ref: 'WX-1079-87845', note: 'Electricity payment' },
++  { id: 'TX-1080', date: '2026-09-07T18:33:00', type: 'debit', category: 'Food & Drink', merchant: 'Chai Point', amount: 75, method: 'UPI', ref: 'WX-1080-99611', note: 'Tea break' },
++  { id: 'TX-1081', date: '2026-09-17T11:56:00', type: 'debit', category: 'Shopping', merchant: 'Decathlon', amount: 799, method: 'UPI', ref: 'WX-1081-36786', note: 'Sports equipment' },
++  { id: 'TX-1082', date: '2026-12-07T11:34:00', type: 'debit', category: 'Transport', merchant: 'Rapido', amount: 95, method: 'Card ending 4417', ref: 'WX-1082-92677', note: 'Ride to metro station' },
++  { id: 'TX-1083', date: '2026-11-30T09:43:00', type: 'debit', category: 'Shopping', merchant: 'Campus Print Hub', amount: 64, method: 'UPI', ref: 'WX-1083-76002', note: 'Lab report printing' },
++  { id: 'TX-1084', date: '2026-10-30T22:10:00', type: 'credit', category: 'Transfer', merchant: 'Meera', amount: 160, method: 'UPI', ref: 'WX-1084-74637', note: 'Shared cab fare' },
++  { id: 'TX-1085', date: '2026-09-01T14:59:00', type: 'debit', category: 'Shopping', merchant: 'BigBasket', amount: 672, method: 'UPI', ref: 'WX-1085-86229', note: 'Weekly groceries' },
++  { id: 'TX-1086', date: '2026-11-07T13:55:00', type: 'debit', category: 'Food & Drink', merchant: 'Indian Coffee House', amount: 125, method: 'Card ending 4417', ref: 'WX-1086-93608', note: 'Breakfast and coffee' },
++  { id: 'TX-1087', date: '2026-09-08T10:51:00', type: 'debit', category: 'Transport', merchant: 'Namma Metro', amount: 200, method: 'UPI', ref: 'WX-1087-82689', note: 'Travel card recharge' },
++  { id: 'TX-1088', date: '2026-12-24T18:58:00', type: 'debit', category: 'Transport', merchant: 'Uber', amount: 210, method: 'UPI', ref: 'WX-1088-79990', note: 'Ride to campus' },
++  { id: 'TX-1089', date: '2026-09-28T15:33:00', type: 'debit', category: 'Shopping', merchant: 'Blinkit', amount: 640, method: 'UPI', ref: 'WX-1089-14082', note: 'Groceries and supplies' },
++  { id: 'TX-1090', date: '2026-10-03T17:53:00', type: 'debit', category: 'Food & Drink', merchant: 'Campus Canteen', amount: 95, method: 'Card ending 4417', ref: 'WX-1090-23957', note: 'Lunch and lime soda' },
++  { id: 'TX-1091', date: '2026-10-19T17:24:00', type: 'debit', category: 'Transport', merchant: 'IRCTC', amount: 675, method: 'UPI', ref: 'WX-1091-26901', note: 'Train reservation' },
++  { id: 'TX-1092', date: '2026-10-13T22:52:00', type: 'debit', category: 'Shopping', merchant: 'Lakeside Books', amount: 245, method: 'UPI', ref: 'WX-1092-86505', note: 'Course materials' },
++  { id: 'TX-1093', date: '2026-12-25T08:32:00', type: 'debit', category: 'Transfer', merchant: 'Kiran', amount: 220, method: 'UPI', ref: 'WX-1093-92279', note: 'Share of dinner bill' },
++  { id: 'TX-1094', date: '2026-12-04T14:11:00', type: 'debit', category: 'Bills & Utilities', merchant: 'BESCOM', amount: 752, method: 'Card ending 4417', ref: 'WX-1094-83962', note: 'Electricity payment' },
++  { id: 'TX-1095', date: '2026-10-23T22:21:00', type: 'debit', category: 'Food & Drink', merchant: 'Chai Point', amount: 125, method: 'UPI', ref: 'WX-1095-60789', note: 'Tea break' },
++  { id: 'TX-1096', date: '2026-11-26T13:14:00', type: 'debit', category: 'Shopping', merchant: 'Decathlon', amount: 799, method: 'UPI', ref: 'WX-1096-54882', note: 'Sports equipment' },
++  { id: 'TX-1097', date: '2026-12-12T13:46:00', type: 'debit', category: 'Transport', merchant: 'Rapido', amount: 49, method: 'UPI', ref: 'WX-1097-39094', note: 'Ride to metro station' },
++  { id: 'TX-1098', date: '2026-09-27T18:36:00', type: 'debit', category: 'Shopping', merchant: 'Campus Print Hub', amount: 64, method: 'Card ending 4417', ref: 'WX-1098-54055', note: 'Lab report printing' },
++  { id: 'TX-1099', date: '2026-11-12T08:44:00', type: 'credit', category: 'Transfer', merchant: 'Meera', amount: 160, method: 'UPI', ref: 'WX-1099-51149', note: 'Shared cab fare' },
++  { id: 'TX-1100', date: '2026-10-22T19:19:00', type: 'debit', category: 'Shopping', merchant: 'BigBasket', amount: 672, method: 'UPI', ref: 'WX-1100-44962', note: 'Weekly groceries' },
+ ]
+ 
+ export const CATEGORIES: string[] = [...new Set(SEED_TRANSACTIONS.map((tx) => tx.category))].sort()
+@@ -68,7 +156,7 @@ export const TYPE_OPTIONS: { value: 'all' | TxType; label: string }[] = [
+   { value: 'credit', label: 'Money in' },
+ ]
+ 
+-export const SEARCH_SUGGESTIONS = ['Dec 9', 'Nov 14', 'Swiggy', 'Blue Tokai 450']
++export const SEARCH_SUGGESTIONS = ['Swiggy Dec 10', 'Blue Tokai 450', 'Income']
+ 
+ const moneyFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
+ const dateFormatter = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+@@ -125,7 +213,7 @@ const namedDate = new RegExp(
+ )
+ 
+ export function transactionTerms(query: string) {
+-  const normalized = query.toLowerCase()
++  const normalized = query.toLowerCase().replace(/\bsept\b/g, "sep")
+     .replace(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/g,
+       (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`)
+     .replace(namedDate, (_, firstMonth, lastDay, firstDay, lastMonth, year) => {
+diff --git a/lib/grover.ts b/lib/grover.ts
+index 8555e7b..f0ef056 100644
+--- a/lib/grover.ts
++++ b/lib/grover.ts
+@@ -1,5 +1,5 @@
+-export const GROVER_QUBITS = 4
+-export const GROVER_SLOTS = 1 << GROVER_QUBITS // 2^4 = 16 amplitudes
++export const GROVER_QUBITS = 7
++export const GROVER_SLOTS = 1 << GROVER_QUBITS // 2^7 = 128 amplitudes
+ 
+ export type GroverStep = {
+   iteration: number
+@@ -15,7 +15,7 @@ export type GroverSimulation = {
+ }
+ 
+ // Simulated Grover search over real amplitudes: one iteration = oracle + diffusion.
+-// Iterations = floor(pi/4 * sqrt(N)) = 3 for N = 16.
++// Iterations = floor(pi/4 * sqrt(N)) = 8 for N = 128.
+ export function groverSimulate(targetIndex: number): GroverSimulation {
+   const N = GROVER_SLOTS
+   const iterations = Math.floor((Math.PI / 4) * Math.sqrt(N))
+diff --git a/tests/grover.test.mjs b/tests/grover.test.mjs
+new file mode 100644
+index 0000000..15a1016
+--- /dev/null
++++ b/tests/grover.test.mjs
+@@ -0,0 +1,16 @@
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import { GROVER_SLOTS, groverSimulate } from '../lib/grover.ts'
++import { SEED_TRANSACTIONS } from '../lib/data.ts'
++
++test('every wallet slot fits the register and retains normalized probabilities', () => {
++  assert.equal(GROVER_SLOTS, 128)
++  for (const slot of SEED_TRANSACTIONS.keys()) {
++    const sim = groverSimulate(slot)
++    assert.equal(sim.iterations, 8)
++    assert.ok(sim.success > 0.99)
++    for (const { probs } of sim.steps) {
++      assert.ok(Math.abs(probs.reduce((a, b) => a + b, 0) - 1) < 1e-10)
++    }
++  }
++})
+diff --git a/tests/search.test.mjs b/tests/search.test.mjs
+index 6347588..e715eae 100644
+--- a/tests/search.test.mjs
++++ b/tests/search.test.mjs
+@@ -27,8 +27,18 @@ test('month-first dates match every record on that day, independent of its ID',
+     ...SEED_TRANSACTIONS[0], id: time, date: `2026-12-10T${time}:00`,
+   }))
+   for (const query of ['dec 10', 'December 10, 2026', '10 Dec', 'Dec 10th']) {
+-    assert.deepEqual(filterTransactions([...SEED_TRANSACTIONS, ...records], { ...DEFAULT_FILTERS, query }), records.slice().reverse())
++    assert.deepEqual(filterTransactions(records, { ...DEFAULT_FILTERS, query }), records.slice().reverse())
+   }
+-  assert.deepEqual(find('Dec 10'), [])
++  assert.equal(find('Dec 10').length, 3)
+   assert.deepEqual(find('Swiggy Dec 9'), ['TX-1009'])
+ })
++
++test('progressively narrow similar transactions across the full wallet', () => {
++  assert.equal(new Set(SEED_TRANSACTIONS.map(tx => tx.id)).size, 100)
++  assert.equal(new Set(SEED_TRANSACTIONS.map(tx => tx.ref)).size, 100)
++  assert.deepEqual(find('Sept 1'), find('September 1'))
++  assert.equal(find('Swiggy').length, 15)
++  assert.equal(find('Swiggy Dec').length, 8)
++  assert.equal(find('Swiggy Dec 10').length, 3)
++  assert.deepEqual(find('Swiggy Dec 10 450'), ['TX-1020'])
++})

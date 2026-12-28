@@ -1,0 +1,445 @@
+diff --git a/app/globals.css b/app/globals.css
+index 1c068c1..c7c9f14 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -208,3 +208,23 @@
+     to { opacity: 1; transform: translateY(0); }
+   }
+ }
++
++.wallet-stack [data-card="all"] {
++  background: linear-gradient(125deg, #242e43, #101727 68%, #354059);
++}
++
++.wallet-stack [data-card="8026"] {
++  background: radial-gradient(ellipse at top right, #159c98, transparent 62%), linear-gradient(130deg, #024747, #075567);
++}
++
++.wallet-stack [data-card="4417"] {
++  background: radial-gradient(ellipse at top right, #9164db, transparent 62%), linear-gradient(130deg, #30175e, #402567);
++}
++
++@media (prefers-reduced-motion: no-preference) {
++  .wallet-front { animation: wallet-select 340ms ease-out; }
++  @keyframes wallet-select {
++    from { opacity: .45; translate: 0 -10px; rotate: -2deg; }
++    to { opacity: 1; translate: 0 0; rotate: 0deg; }
++  }
++}
+diff --git a/components/wallet-app.tsx b/components/wallet-app.tsx
+index 97cbbad..f460a4e 100644
+--- a/components/wallet-app.tsx
++++ b/components/wallet-app.tsx
+@@ -11,6 +11,8 @@ import {
+   formatDate,
+   transactionTerms,
+   SORT_OPTIONS,
++  type CardSelection,
++  transactionsForCard,
+   type Filters,
+   type Transaction,
+ } from '@/lib/data'
+@@ -52,7 +54,9 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
+   const searchInputRef = useRef<HTMLInputElement>(null)
+ 
+   const [pageIndex, setPageIndex] = useState(0)
+-  const rows = useMemo(() => filterTransactions(txs, filters), [txs, filters])
++  const [card, setCard] = useState<CardSelection>('all')
++  const accountRows = useMemo(() => transactionsForCard(txs, card), [txs, card])
++  const rows = useMemo(() => filterTransactions(accountRows, filters), [accountRows, filters])
+   const pageCount = Math.ceil(rows.length / PAGE_SIZE)
+   const page = Math.min(pageIndex, Math.max(0, pageCount - 1))
+   const start = page * PAGE_SIZE
+@@ -89,6 +93,7 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
+ 
+   const resetFilters = useCallback(() => {
+     setPageIndex(0)
++    setCard('all')
+     setFilters({ ...DEFAULT_FILTERS })
+   }, [])
+ 
+@@ -236,14 +241,19 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
+               <h1 id="wallet-title" className="text-[34px] font-bold leading-tight tracking-[-0.022em]">
+                 Wallet
+               </h1>
+-              <p className="mt-0.5 text-[15px] text-muted-foreground">Transaction summary</p>
++              <p className="mt-0.5 text-[15px] text-muted-foreground">Select a demo card to view its payments</p>
+             </div>
+ 
+             <WalletCard
+               moneyIn={totals.moneyIn}
+               moneyOut={totals.moneyOut}
+               matchCount={rows.length}
+-              totalCount={txs.length}
++              selected={card}
++              onSelect={selection => {
++                setCard(selection)
++                setPageIndex(0)
++              }}
++              totalCount={accountRows.length}
+               masked={masked}
+               onToggleMasked={() => setMasked((value) => !value)}
+             />
+@@ -253,7 +263,7 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
+ 
+           <div className="min-w-0">
+             <section aria-label="Transaction search">
+-              <h2 className="hidden text-[34px] font-bold leading-tight tracking-tight lg:block">Transaction history</h2>
++              <h2 className="hidden text-[34px] font-bold leading-tight tracking-tight lg:block">{card === 'all' ? 'Transaction history' : `${card === '8026' ? 'Debit' : 'Credit'} card · ${card}`}</h2>
+               <p className="mt-1 mb-5 hidden text-sm text-muted-foreground lg:block">
+                 Type a date like Dec 9 or combine it with a merchant, like Swiggy Dec 9.
+               </p>
+@@ -347,7 +357,7 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
+                   ) : (
+                     <span className="text-xs text-muted-foreground lg:hidden">Sep – Dec 2026</span>
+                   )}
+-                  {(activeSheetFilters || filters.query || filters.category !== 'all' || filters.sort !== 'newest') ? (
++                  {(card !== 'all' || activeSheetFilters || filters.query || filters.category !== 'all' || filters.sort !== 'newest') ? (
+                     <button className="ml-auto py-2 font-medium text-brand-ink" onClick={resetFilters}>Reset all</button>
+                   ) : null}
+                 </div>
+@@ -401,7 +411,7 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
+                   <p role="status" aria-live="polite" className="text-[13px] text-faint">
+                     {pageCount > 1 ? `${start + 1}–${start + pageRows.length} of ` : 'Showing '}
+                     <span className="font-semibold tabular-nums text-muted-foreground">{rows.length}</span>
+-                    {rows.length !== txs.length && ' matches'}
++                    {rows.length !== accountRows.length && (rows.length === 1 ? ' match' : ' matches')}
+                   </p>
+                 </div>
+ 
+@@ -471,7 +481,7 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
+       </div>
+ 
+       <FilterSheet
+-        transactions={txs}
++        transactions={accountRows}
+         open={sheetOpen}
+         filters={filters}
+         resultCount={rows.length}
+diff --git a/components/wallet-card.tsx b/components/wallet-card.tsx
+index 03a188b..284904c 100644
+--- a/components/wallet-card.tsx
++++ b/components/wallet-card.tsx
+@@ -1,8 +1,16 @@
+-import { useEffect, useState } from 'react'
+-import { formatMoney, formatSignedMoney } from '@/lib/data'
++import { Nfc, WalletCards } from 'lucide-react'
++import { formatMoney, formatSignedMoney, type CardSelection } from '@/lib/data'
+ import { ChipIcon, EyeIcon, EyeOffIcon } from './icons'
+ 
++const cards = [
++  { id: 'all', label: 'All accounts', expiry: '' },
++  { id: '8026', label: 'Debit', expiry: '08/30' },
++  { id: '4417', label: 'Credit', expiry: '11/31' },
++] as const
++
+ type WalletCardProps = {
++  selected: CardSelection
++  onSelect: (card: CardSelection) => void
+   moneyIn: number
+   moneyOut: number
+   matchCount: number
+@@ -11,74 +19,90 @@ type WalletCardProps = {
+   onToggleMasked: () => void
+ }
+ 
+-export function WalletCard({ moneyIn, moneyOut, matchCount, totalCount, masked, onToggleMasked }: WalletCardProps) {
+-  const [spread, setSpread] = useState(false)
+-
+-  useEffect(() => {
+-    if (!spread) return
+-    const timer = window.setTimeout(() => setSpread(false), 1100)
+-    return () => window.clearTimeout(timer)
+-  }, [spread])
+-
++export function WalletCard({
++  selected, onSelect, moneyIn, moneyOut, matchCount, totalCount, masked, onToggleMasked,
++}: WalletCardProps) {
++  const index = cards.findIndex(card => card.id === selected)
++  const current = cards[index]
++  const next = cards[(index + 1) % cards.length]
++  const back = cards[(index + 2) % cards.length]
+   const net = moneyIn - moneyOut
+-  const netText = masked ? '••••••' : formatSignedMoney(net)
+-  const caption =
+-    matchCount === totalCount
+-      ? `All ${totalCount} sample transactions`
+-      : `${matchCount} of ${totalCount} transactions match`
+ 
+   return (
+-    <div className="wallet-stack relative mb-6 mt-5 pt-5" data-spread={spread}>
+-      <div aria-hidden="true" className="wallet-back absolute inset-x-10 top-0 h-24 rounded-3xl bg-card-coral" />
+-      <div aria-hidden="true" className="wallet-middle absolute inset-x-5 top-[10px] h-24 rounded-3xl bg-card-teal" />
+-
+-      <section
+-        aria-label="Wallet summary"
+-        className="wallet-front relative overflow-hidden rounded-3xl bg-card-dark p-5 text-on-dark shadow-[0_18px_30px_-18px_rgba(0,0,0,0.55),0_2px_6px_rgba(0,0,0,0.16)]"
+-      >
+-        <button
+-          type="button"
+-          aria-label="Fan out wallet cards"
+-          onClick={() => setSpread(true)}
+-          className="wallet-trigger absolute inset-0 z-10 rounded-3xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white motion-reduce:hidden"
+-        />
+-        <div className="flex items-start justify-between">
+-          <div className="flex items-center gap-2.5">
+-            <ChipIcon className="h-[26px] w-[34px] text-on-dark/80" />
+-            <span className="text-[13px] font-semibold tracking-wide text-on-dark/80">Mock Wallet</span>
++    <div className="mb-5 mt-4">
++      <div className="wallet-stack relative pt-5">
++        <div aria-hidden="true" data-card={back.id} className="wallet-back absolute inset-x-10 top-0 h-24 rounded-3xl" />
++        <div aria-hidden="true" data-card={next.id} className="wallet-middle absolute inset-x-5 top-2.5 h-24 rounded-3xl" />
++        <section
++          key={selected}
++          aria-label="Wallet summary"
++          data-card={selected}
++          className="wallet-front relative isolate flex min-h-[192px] flex-col justify-between overflow-hidden rounded-3xl p-5 text-white shadow-lg"
++        >
++          <svg aria-hidden="true" viewBox="0 0 340 210" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 -z-10 size-full">
++            {Array.from({ length: 29 }, (_, i) => (
++              <path key={i} d={`M -5 ${165 + i * 4} C 170 ${270 + i * 2}, 210 ${45 - i * 5}, 360 ${75 + i * 4}`}
++                stroke="white" strokeOpacity=".16" strokeWidth=".8" fill="none" />
++            ))}
++          </svg>
++          <button type="button" aria-label={`Switch to ${next.label}`} onClick={() => onSelect(next.id)}
++            className="absolute inset-0 z-10 cursor-pointer rounded-3xl focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white" />
++          <div className="flex items-center justify-between">
++            <span className="text-lg font-bold tracking-tight">WalletX</span>
++            <span className="ml-auto text-xs font-semibold uppercase tracking-widest">{current.label}</span>
++            {selected === 'all' ? (
++              <button type="button" onClick={onToggleMasked} aria-pressed={masked}
++                aria-label={masked ? 'Show amounts' : 'Hide amounts'}
++                className="relative z-20 ml-2 grid size-9 place-items-center rounded-full bg-white/15">
++                {masked ? <EyeOffIcon className="size-5" /> : <EyeIcon className="size-5" />}
++              </button>
++            ) : <Nfc aria-hidden="true" className="ml-2 size-6" />}
+           </div>
+-          <button
+-            type="button"
+-            onClick={onToggleMasked}
+-            aria-pressed={masked}
+-            aria-label={masked ? 'Show amounts' : 'Hide amounts'}
+-            className="relative z-20 grid size-9 place-items-center rounded-full bg-on-dark/12 text-on-dark transition-colors hover:bg-on-dark/20 active:bg-on-dark/25"
+-          >
+-            {masked ? <EyeOffIcon className="size-[18px]" /> : <EyeIcon className="size-[18px]" />}
++          {selected === 'all' ? (
++            <>
++              <div>
++                <p className="text-xs uppercase tracking-widest text-white/80">Net flow</p>
++                <p className="text-3xl font-semibold tabular-nums">{masked ? '••••••' : formatSignedMoney(net)}</p>
++              </div>
++              <div className="flex justify-between text-sm">
++                <span>Out {masked ? '••••' : formatMoney(moneyOut)}</span>
++                <span>In {masked ? '••••' : formatMoney(moneyIn)}</span>
++              </div>
++            </>
++          ) : (
++            <>
++              <ChipIcon className="h-8 w-10 text-amber-200" />
++              <p className="flex justify-between font-mono text-xl tracking-wider" aria-label={`Card ending ${selected}`}>
++                <span>••••</span><span>••••</span><span>••••</span><span>{selected}</span>
++              </p>
++              <div className="flex items-end justify-between text-xs font-medium uppercase tracking-widest">
++                <span>Vijay Peddinti</span>
++                <span><span className="mr-2 text-[9px]">Valid thru</span>{current.expiry}</span>
++              </div>
++            </>
++          )}
++        </section>
++      </div>
++      <div role="group" aria-label="Select account" className="mt-4 grid grid-cols-3 gap-1 rounded-2xl bg-fill p-1">
++        {cards.map(card => (
++          <button key={card.id} type="button" aria-pressed={selected === card.id} onClick={() => onSelect(card.id)}
++            className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-xs font-medium text-muted-foreground hover:bg-surface/60 aria-pressed:bg-surface aria-pressed:text-brand-ink aria-pressed:shadow-sm">
++            {card.id === 'all' && <WalletCards size={16} aria-hidden="true" />}
++            {card.label}
++            {card.id !== 'all' && <span className="font-mono">•• {card.id}</span>}
+           </button>
+-        </div>
+-
+-        <div className="mt-6">
+-          <p className="text-[11.5px] font-medium uppercase tracking-[0.16em] text-on-dark/70">Net flow</p>
+-          <p className="mt-1 text-[34px] font-semibold leading-none tracking-[-0.01em] tabular-nums">{netText}</p>
+-          <p className="mt-2 text-[13px] text-on-dark/75">{caption}</p>
+-        </div>
+-
+-        <div className="mt-5 flex items-end gap-8 border-t border-on-dark/12 pt-3.5">
+-          <div>
+-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-on-dark/70">Money out</p>
+-            <p className="mt-0.5 text-[15px] font-semibold tabular-nums">
+-              {masked ? '••••' : formatMoney(moneyOut)}
+-            </p>
+-          </div>
+-          <div>
+-            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-on-dark/70">Money in</p>
+-            <p className="mt-0.5 text-[15px] font-semibold tabular-nums">
+-              {masked ? '••••' : formatMoney(moneyIn)}
+-            </p>
+-          </div>
+-        </div>
+-      </section>
++        ))}
++      </div>
++      <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground" aria-live="polite">
++        <span>{matchCount} of {totalCount} transactions</span>
++        {selected !== 'all' && (
++          <button type="button" onClick={onToggleMasked} aria-pressed={masked} aria-label={masked ? 'Show amounts' : 'Hide amounts'}
++            className="inline-flex min-h-10 items-center gap-1 font-semibold text-foreground">
++            Net {masked ? '••••' : formatSignedMoney(net)}
++            {masked ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
++          </button>
++        )}
++      </div>
+     </div>
+   )
+ }
+diff --git a/lib/data.ts b/lib/data.ts
+index 47bf429..4b0b62d 100644
+--- a/lib/data.ts
++++ b/lib/data.ts
+@@ -13,6 +13,12 @@ export type Transaction = {
+   tampered?: { oldAmount: number }
+ }
+ 
++export type CardSelection = 'all' | '8026' | '4417'
++
++export function transactionsForCard(txs: Transaction[], selection: CardSelection) {
++  return selection === 'all' ? txs : txs.filter(tx => tx.method === `Card ending ${selection}`)
++}
++
+ export type SortKey = 'newest' | 'oldest' | 'amountDesc' | 'amountAsc' | 'merchant'
+ 
+ export type Filters = {
+@@ -56,13 +62,13 @@ export const SEED_TRANSACTIONS: Transaction[] = [
+   { id: 'TX-1016', date: '2026-10-23T21:54:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 312, method: 'UPI', ref: 'WX-1016-18477', note: 'Dosa and juice' },
+   { id: 'TX-1017', date: '2026-11-06T12:09:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 288, method: 'UPI', ref: 'WX-1017-64528', note: 'Lunch delivery' },
+   { id: 'TX-1018', date: '2026-11-20T18:21:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 190, method: 'UPI', ref: 'WX-1018-37558', note: 'Evening snacks' },
+-  { id: 'TX-1019', date: '2026-12-10T08:19:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 165, method: 'UPI', ref: 'WX-1019-99304', note: 'Breakfast before class' },
+-  { id: 'TX-1020', date: '2026-12-10T13:21:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 450, method: 'UPI', ref: 'WX-1020-20035', note: 'Team lunch' },
++  { id: 'TX-1019', date: '2026-12-10T08:19:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 165, method: 'Card ending 4417', ref: 'WX-1019-99304', note: 'Breakfast before class' },
++  { id: 'TX-1020', date: '2026-12-10T13:21:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 450, method: 'Card ending 8026', ref: 'WX-1020-20035', note: 'Team lunch' },
+   { id: 'TX-1021', date: '2026-12-10T20:36:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 329, method: 'UPI', ref: 'WX-1021-32354', note: 'Dinner delivery' },
+   { id: 'TX-1022', date: '2026-12-13T11:29:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 205, method: 'UPI', ref: 'WX-1022-91173', note: 'Brunch' },
+   { id: 'TX-1023', date: '2026-12-16T20:00:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 389, method: 'UPI', ref: 'WX-1023-39253', note: 'Pizza order' },
+   { id: 'TX-1024', date: '2026-12-21T15:09:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 149, method: 'UPI', ref: 'WX-1024-86562', note: 'Tea and snacks' },
+-  { id: 'TX-1025', date: '2026-12-26T19:29:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 515, method: 'UPI', ref: 'WX-1025-17002', note: 'Weekend dinner' },
++  { id: 'TX-1025', date: '2026-12-26T19:29:00', type: 'debit', category: 'Food & Drink', merchant: 'Swiggy', amount: 515, method: 'Card ending 8026', ref: 'WX-1025-17002', note: 'Weekend dinner' },
+   { id: 'TX-1026', date: '2026-09-01T16:20:00', type: 'credit', category: 'Income', merchant: 'Orbit Studio', amount: 8500, method: 'Bank transfer', ref: 'WX-1026-21924', note: 'Internship salary' },
+   { id: 'TX-1027', date: '2026-09-07T09:26:00', type: 'debit', category: 'Bills & Utilities', merchant: 'Jio Fiber', amount: 707, method: 'Auto-debit', ref: 'WX-1027-72343', note: 'Broadband plan' },
+   { id: 'TX-1028', date: '2026-09-15T09:25:00', type: 'debit', category: 'Subscriptions', merchant: 'YouTube Premium', amount: 89, method: 'Auto-debit', ref: 'WX-1028-46389', note: 'Student membership' },
+@@ -80,11 +86,11 @@ export const SEED_TRANSACTIONS: Transaction[] = [
+   { id: 'TX-1040', date: '2026-12-15T18:13:00', type: 'debit', category: 'Subscriptions', merchant: 'YouTube Premium', amount: 89, method: 'Auto-debit', ref: 'WX-1040-83209', note: 'Student membership' },
+   { id: 'TX-1041', date: '2026-12-19T21:57:00', type: 'credit', category: 'Shopping', merchant: 'Myntra', amount: 699, method: 'Card ending 4417', ref: 'WX-1041-76389', note: 'Refund for returned shirt' },
+   { id: 'TX-1042', date: '2026-10-10T09:56:00', type: 'debit', category: 'Transport', merchant: 'Namma Metro', amount: 300, method: 'Card ending 4417', ref: 'WX-1042-76595', note: 'Travel card recharge' },
+-  { id: 'TX-1043', date: '2026-12-27T08:05:00', type: 'debit', category: 'Transport', merchant: 'Uber', amount: 236, method: 'UPI', ref: 'WX-1043-28111', note: 'Ride to campus' },
+-  { id: 'TX-1044', date: '2026-11-05T12:51:00', type: 'debit', category: 'Shopping', merchant: 'Blinkit', amount: 582, method: 'UPI', ref: 'WX-1044-89442', note: 'Groceries and supplies' },
+-  { id: 'TX-1045', date: '2026-11-23T17:50:00', type: 'debit', category: 'Food & Drink', merchant: 'Campus Canteen', amount: 95, method: 'UPI', ref: 'WX-1045-67286', note: 'Lunch and lime soda' },
++  { id: 'TX-1043', date: '2026-12-27T08:05:00', type: 'debit', category: 'Transport', merchant: 'Uber', amount: 236, method: 'Card ending 8026', ref: 'WX-1043-28111', note: 'Ride to campus' },
++  { id: 'TX-1044', date: '2026-11-05T12:51:00', type: 'debit', category: 'Shopping', merchant: 'Blinkit', amount: 582, method: 'Card ending 8026', ref: 'WX-1044-89442', note: 'Groceries and supplies' },
++  { id: 'TX-1045', date: '2026-11-23T17:50:00', type: 'debit', category: 'Food & Drink', merchant: 'Campus Canteen', amount: 95, method: 'Card ending 8026', ref: 'WX-1045-67286', note: 'Lunch and lime soda' },
+   { id: 'TX-1046', date: '2026-11-18T11:13:00', type: 'debit', category: 'Transport', merchant: 'IRCTC', amount: 890, method: 'Card ending 4417', ref: 'WX-1046-27606', note: 'Train reservation' },
+-  { id: 'TX-1047', date: '2026-12-16T20:58:00', type: 'debit', category: 'Shopping', merchant: 'Lakeside Books', amount: 655, method: 'UPI', ref: 'WX-1047-86298', note: 'Course materials' },
++  { id: 'TX-1047', date: '2026-12-16T20:58:00', type: 'debit', category: 'Shopping', merchant: 'Lakeside Books', amount: 655, method: 'Card ending 8026', ref: 'WX-1047-86298', note: 'Course materials' },
+   { id: 'TX-1048', date: '2026-10-01T08:44:00', type: 'debit', category: 'Transfer', merchant: 'Kiran', amount: 150, method: 'UPI', ref: 'WX-1048-12362', note: 'Share of dinner bill' },
+   { id: 'TX-1049', date: '2026-11-20T13:25:00', type: 'debit', category: 'Bills & Utilities', merchant: 'BESCOM', amount: 965, method: 'UPI', ref: 'WX-1049-63595', note: 'Electricity payment' },
+   { id: 'TX-1050', date: '2026-12-15T14:30:00', type: 'debit', category: 'Food & Drink', merchant: 'Chai Point', amount: 75, method: 'Card ending 4417', ref: 'WX-1050-67693', note: 'Tea break' },
+@@ -92,52 +98,52 @@ export const SEED_TRANSACTIONS: Transaction[] = [
+   { id: 'TX-1052', date: '2026-12-08T13:55:00', type: 'debit', category: 'Transport', merchant: 'Rapido', amount: 95, method: 'UPI', ref: 'WX-1052-77654', note: 'Ride to metro station' },
+   { id: 'TX-1053', date: '2026-11-16T09:56:00', type: 'debit', category: 'Shopping', merchant: 'Campus Print Hub', amount: 120, method: 'UPI', ref: 'WX-1053-64892', note: 'Lab report printing' },
+   { id: 'TX-1054', date: '2026-10-16T15:32:00', type: 'credit', category: 'Transfer', merchant: 'Meera', amount: 160, method: 'Card ending 4417', ref: 'WX-1054-31246', note: 'Shared cab fare' },
+-  { id: 'TX-1055', date: '2026-10-26T22:34:00', type: 'debit', category: 'Shopping', merchant: 'BigBasket', amount: 728, method: 'UPI', ref: 'WX-1055-33989', note: 'Weekly groceries' },
+-  { id: 'TX-1056', date: '2026-10-04T18:16:00', type: 'debit', category: 'Food & Drink', merchant: 'Indian Coffee House', amount: 165, method: 'UPI', ref: 'WX-1056-32652', note: 'Breakfast and coffee' },
++  { id: 'TX-1055', date: '2026-10-26T22:34:00', type: 'debit', category: 'Shopping', merchant: 'BigBasket', amount: 728, method: 'Card ending 8026', ref: 'WX-1055-33989', note: 'Weekly groceries' },
++  { id: 'TX-1056', date: '2026-10-04T18:16:00', type: 'debit', category: 'Food & Drink', merchant: 'Indian Coffee House', amount: 165, method: 'Card ending 8026', ref: 'WX-1056-32652', note: 'Breakfast and coffee' },
+   { id: 'TX-1057', date: '2026-09-22T14:14:00', type: 'debit', category: 'Transport', merchant: 'Namma Metro', amount: 300, method: 'UPI', ref: 'WX-1057-10195', note: 'Travel card recharge' },
+   { id: 'TX-1058', date: '2026-11-04T21:37:00', type: 'debit', category: 'Transport', merchant: 'Uber', amount: 236, method: 'Card ending 4417', ref: 'WX-1058-49805', note: 'Ride to campus' },
+-  { id: 'TX-1059', date: '2026-10-09T21:08:00', type: 'debit', category: 'Shopping', merchant: 'Blinkit', amount: 640, method: 'UPI', ref: 'WX-1059-53175', note: 'Groceries and supplies' },
+-  { id: 'TX-1060', date: '2026-11-24T11:25:00', type: 'debit', category: 'Food & Drink', merchant: 'Campus Canteen', amount: 110, method: 'UPI', ref: 'WX-1060-19299', note: 'Lunch and lime soda' },
++  { id: 'TX-1059', date: '2026-10-09T21:08:00', type: 'debit', category: 'Shopping', merchant: 'Blinkit', amount: 640, method: 'Card ending 8026', ref: 'WX-1059-53175', note: 'Groceries and supplies' },
++  { id: 'TX-1060', date: '2026-11-24T11:25:00', type: 'debit', category: 'Food & Drink', merchant: 'Campus Canteen', amount: 110, method: 'Card ending 8026', ref: 'WX-1060-19299', note: 'Lunch and lime soda' },
+   { id: 'TX-1061', date: '2026-12-22T11:54:00', type: 'debit', category: 'Transport', merchant: 'IRCTC', amount: 890, method: 'UPI', ref: 'WX-1061-65928', note: 'Train reservation' },
+   { id: 'TX-1062', date: '2026-10-18T17:25:00', type: 'debit', category: 'Shopping', merchant: 'Lakeside Books', amount: 245, method: 'Card ending 4417', ref: 'WX-1062-52363', note: 'Course materials' },
+   { id: 'TX-1063', date: '2026-11-10T19:39:00', type: 'debit', category: 'Transfer', merchant: 'Kiran', amount: 220, method: 'UPI', ref: 'WX-1063-74120', note: 'Share of dinner bill' },
+   { id: 'TX-1064', date: '2026-11-11T21:56:00', type: 'debit', category: 'Bills & Utilities', merchant: 'BESCOM', amount: 752, method: 'UPI', ref: 'WX-1064-16486', note: 'Electricity payment' },
+-  { id: 'TX-1065', date: '2026-09-06T11:27:00', type: 'debit', category: 'Food & Drink', merchant: 'Chai Point', amount: 125, method: 'UPI', ref: 'WX-1065-35867', note: 'Tea break' },
++  { id: 'TX-1065', date: '2026-09-06T11:27:00', type: 'debit', category: 'Food & Drink', merchant: 'Chai Point', amount: 125, method: 'Card ending 8026', ref: 'WX-1065-35867', note: 'Tea break' },
+   { id: 'TX-1066', date: '2026-10-28T09:24:00', type: 'debit', category: 'Shopping', merchant: 'Decathlon', amount: 599, method: 'Card ending 4417', ref: 'WX-1066-93372', note: 'Sports equipment' },
+   { id: 'TX-1067', date: '2026-09-18T19:52:00', type: 'debit', category: 'Transport', merchant: 'Rapido', amount: 68, method: 'UPI', ref: 'WX-1067-37299', note: 'Ride to metro station' },
+   { id: 'TX-1068', date: '2026-12-28T16:15:00', type: 'debit', category: 'Shopping', merchant: 'Campus Print Hub', amount: 120, method: 'UPI', ref: 'WX-1068-80357', note: 'Lab report printing' },
+   { id: 'TX-1069', date: '2026-12-11T10:53:00', type: 'credit', category: 'Transfer', merchant: 'Meera', amount: 110, method: 'UPI', ref: 'WX-1069-83366', note: 'Shared cab fare' },
+   { id: 'TX-1070', date: '2026-11-14T10:13:00', type: 'debit', category: 'Shopping', merchant: 'BigBasket', amount: 672, method: 'Card ending 4417', ref: 'WX-1070-58841', note: 'Weekly groceries' },
+-  { id: 'TX-1071', date: '2026-11-28T20:53:00', type: 'debit', category: 'Food & Drink', merchant: 'Indian Coffee House', amount: 135, method: 'UPI', ref: 'WX-1071-26162', note: 'Breakfast and coffee' },
++  { id: 'TX-1071', date: '2026-11-28T20:53:00', type: 'debit', category: 'Food & Drink', merchant: 'Indian Coffee House', amount: 135, method: 'Card ending 8026', ref: 'WX-1071-26162', note: 'Breakfast and coffee' },
+   { id: 'TX-1072', date: '2026-10-08T15:46:00', type: 'debit', category: 'Transport', merchant: 'Namma Metro', amount: 300, method: 'UPI', ref: 'WX-1072-99649', note: 'Travel card recharge' },
+-  { id: 'TX-1073', date: '2026-09-09T17:58:00', type: 'debit', category: 'Transport', merchant: 'Uber', amount: 210, method: 'UPI', ref: 'WX-1073-45144', note: 'Ride to campus' },
++  { id: 'TX-1073', date: '2026-09-09T17:58:00', type: 'debit', category: 'Transport', merchant: 'Uber', amount: 210, method: 'Card ending 8026', ref: 'WX-1073-45144', note: 'Ride to campus' },
+   { id: 'TX-1074', date: '2026-12-05T12:16:00', type: 'debit', category: 'Shopping', merchant: 'Blinkit', amount: 582, method: 'Card ending 4417', ref: 'WX-1074-63913', note: 'Groceries and supplies' },
+-  { id: 'TX-1075', date: '2026-10-25T13:49:00', type: 'debit', category: 'Food & Drink', merchant: 'Campus Canteen', amount: 85, method: 'UPI', ref: 'WX-1075-59246', note: 'Lunch and lime soda' },
++  { id: 'TX-1075', date: '2026-10-25T13:49:00', type: 'debit', category: 'Food & Drink', merchant: 'Campus Canteen', amount: 85, method: 'Card ending 8026', ref: 'WX-1075-59246', note: 'Lunch and lime soda' },
+   { id: 'TX-1076', date: '2026-09-25T11:11:00', type: 'debit', category: 'Transport', merchant: 'IRCTC', amount: 675, method: 'UPI', ref: 'WX-1076-16150', note: 'Train reservation' },
+-  { id: 'TX-1077', date: '2026-12-20T13:37:00', type: 'debit', category: 'Shopping', merchant: 'Lakeside Books', amount: 655, method: 'UPI', ref: 'WX-1077-97001', note: 'Course materials' },
++  { id: 'TX-1077', date: '2026-12-20T13:37:00', type: 'debit', category: 'Shopping', merchant: 'Lakeside Books', amount: 655, method: 'Card ending 8026', ref: 'WX-1077-97001', note: 'Course materials' },
+   { id: 'TX-1078', date: '2026-12-17T21:45:00', type: 'debit', category: 'Transfer', merchant: 'Kiran', amount: 220, method: 'Card ending 4417', ref: 'WX-1078-65085', note: 'Share of dinner bill' },
+   { id: 'TX-1079', date: '2026-10-27T16:17:00', type: 'debit', category: 'Bills & Utilities', merchant: 'BESCOM', amount: 814, method: 'UPI', ref: 'WX-1079-87845', note: 'Electricity payment' },
+-  { id: 'TX-1080', date: '2026-09-07T18:33:00', type: 'debit', category: 'Food & Drink', merchant: 'Chai Point', amount: 75, method: 'UPI', ref: 'WX-1080-99611', note: 'Tea break' },
++  { id: 'TX-1080', date: '2026-09-07T18:33:00', type: 'debit', category: 'Food & Drink', merchant: 'Chai Point', amount: 75, method: 'Card ending 8026', ref: 'WX-1080-99611', note: 'Tea break' },
+   { id: 'TX-1081', date: '2026-09-17T11:56:00', type: 'debit', category: 'Shopping', merchant: 'Decathlon', amount: 799, method: 'UPI', ref: 'WX-1081-36786', note: 'Sports equipment' },
+   { id: 'TX-1082', date: '2026-12-07T11:34:00', type: 'debit', category: 'Transport', merchant: 'Rapido', amount: 95, method: 'Card ending 4417', ref: 'WX-1082-92677', note: 'Ride to metro station' },
+   { id: 'TX-1083', date: '2026-11-30T09:43:00', type: 'debit', category: 'Shopping', merchant: 'Campus Print Hub', amount: 64, method: 'UPI', ref: 'WX-1083-76002', note: 'Lab report printing' },
+   { id: 'TX-1084', date: '2026-10-30T22:10:00', type: 'credit', category: 'Transfer', merchant: 'Meera', amount: 160, method: 'UPI', ref: 'WX-1084-74637', note: 'Shared cab fare' },
+-  { id: 'TX-1085', date: '2026-09-01T14:59:00', type: 'debit', category: 'Shopping', merchant: 'BigBasket', amount: 672, method: 'UPI', ref: 'WX-1085-86229', note: 'Weekly groceries' },
++  { id: 'TX-1085', date: '2026-09-01T14:59:00', type: 'debit', category: 'Shopping', merchant: 'BigBasket', amount: 672, method: 'Card ending 8026', ref: 'WX-1085-86229', note: 'Weekly groceries' },
+   { id: 'TX-1086', date: '2026-11-07T13:55:00', type: 'debit', category: 'Food & Drink', merchant: 'Indian Coffee House', amount: 125, method: 'Card ending 4417', ref: 'WX-1086-93608', note: 'Breakfast and coffee' },
+   { id: 'TX-1087', date: '2026-09-08T10:51:00', type: 'debit', category: 'Transport', merchant: 'Namma Metro', amount: 200, method: 'UPI', ref: 'WX-1087-82689', note: 'Travel card recharge' },
+-  { id: 'TX-1088', date: '2026-12-24T18:58:00', type: 'debit', category: 'Transport', merchant: 'Uber', amount: 210, method: 'UPI', ref: 'WX-1088-79990', note: 'Ride to campus' },
+-  { id: 'TX-1089', date: '2026-09-28T15:33:00', type: 'debit', category: 'Shopping', merchant: 'Blinkit', amount: 640, method: 'UPI', ref: 'WX-1089-14082', note: 'Groceries and supplies' },
++  { id: 'TX-1088', date: '2026-12-24T18:58:00', type: 'debit', category: 'Transport', merchant: 'Uber', amount: 210, method: 'Card ending 8026', ref: 'WX-1088-79990', note: 'Ride to campus' },
++  { id: 'TX-1089', date: '2026-09-28T15:33:00', type: 'debit', category: 'Shopping', merchant: 'Blinkit', amount: 640, method: 'Card ending 8026', ref: 'WX-1089-14082', note: 'Groceries and supplies' },
+   { id: 'TX-1090', date: '2026-10-03T17:53:00', type: 'debit', category: 'Food & Drink', merchant: 'Campus Canteen', amount: 95, method: 'Card ending 4417', ref: 'WX-1090-23957', note: 'Lunch and lime soda' },
+   { id: 'TX-1091', date: '2026-10-19T17:24:00', type: 'debit', category: 'Transport', merchant: 'IRCTC', amount: 675, method: 'UPI', ref: 'WX-1091-26901', note: 'Train reservation' },
+-  { id: 'TX-1092', date: '2026-10-13T22:52:00', type: 'debit', category: 'Shopping', merchant: 'Lakeside Books', amount: 245, method: 'UPI', ref: 'WX-1092-86505', note: 'Course materials' },
++  { id: 'TX-1092', date: '2026-10-13T22:52:00', type: 'debit', category: 'Shopping', merchant: 'Lakeside Books', amount: 245, method: 'Card ending 8026', ref: 'WX-1092-86505', note: 'Course materials' },
+   { id: 'TX-1093', date: '2026-12-25T08:32:00', type: 'debit', category: 'Transfer', merchant: 'Kiran', amount: 220, method: 'UPI', ref: 'WX-1093-92279', note: 'Share of dinner bill' },
+   { id: 'TX-1094', date: '2026-12-04T14:11:00', type: 'debit', category: 'Bills & Utilities', merchant: 'BESCOM', amount: 752, method: 'Card ending 4417', ref: 'WX-1094-83962', note: 'Electricity payment' },
+-  { id: 'TX-1095', date: '2026-10-23T22:21:00', type: 'debit', category: 'Food & Drink', merchant: 'Chai Point', amount: 125, method: 'UPI', ref: 'WX-1095-60789', note: 'Tea break' },
++  { id: 'TX-1095', date: '2026-10-23T22:21:00', type: 'debit', category: 'Food & Drink', merchant: 'Chai Point', amount: 125, method: 'Card ending 8026', ref: 'WX-1095-60789', note: 'Tea break' },
+   { id: 'TX-1096', date: '2026-11-26T13:14:00', type: 'debit', category: 'Shopping', merchant: 'Decathlon', amount: 799, method: 'UPI', ref: 'WX-1096-54882', note: 'Sports equipment' },
+   { id: 'TX-1097', date: '2026-12-12T13:46:00', type: 'debit', category: 'Transport', merchant: 'Rapido', amount: 49, method: 'UPI', ref: 'WX-1097-39094', note: 'Ride to metro station' },
+   { id: 'TX-1098', date: '2026-09-27T18:36:00', type: 'debit', category: 'Shopping', merchant: 'Campus Print Hub', amount: 64, method: 'Card ending 4417', ref: 'WX-1098-54055', note: 'Lab report printing' },
+   { id: 'TX-1099', date: '2026-11-12T08:44:00', type: 'credit', category: 'Transfer', merchant: 'Meera', amount: 160, method: 'UPI', ref: 'WX-1099-51149', note: 'Shared cab fare' },
+-  { id: 'TX-1100', date: '2026-10-22T19:19:00', type: 'debit', category: 'Shopping', merchant: 'BigBasket', amount: 672, method: 'UPI', ref: 'WX-1100-44962', note: 'Weekly groceries' },
++  { id: 'TX-1100', date: '2026-10-22T19:19:00', type: 'debit', category: 'Shopping', merchant: 'BigBasket', amount: 672, method: 'Card ending 8026', ref: 'WX-1100-44962', note: 'Weekly groceries' },
+ ]
+ 
+ export const CATEGORIES: string[] = [...new Set(SEED_TRANSACTIONS.map((tx) => tx.category))].sort()
+diff --git a/tests/search.test.mjs b/tests/search.test.mjs
+index e715eae..141accc 100644
+--- a/tests/search.test.mjs
++++ b/tests/search.test.mjs
+@@ -1,6 +1,6 @@
+ import assert from 'node:assert/strict'
+ import test from 'node:test'
+-import { DEFAULT_FILTERS, SEED_TRANSACTIONS, filterTransactions } from '../lib/data.ts'
++import { DEFAULT_FILTERS, SEED_TRANSACTIONS, filterTransactions, transactionsForCard } from '../lib/data.ts'
+ 
+ function find(query, filters = {}) {
+   return filterTransactions(SEED_TRANSACTIONS, { ...DEFAULT_FILTERS, ...filters, query }).map(tx => tx.id)
+@@ -42,3 +42,18 @@ test('progressively narrow similar transactions across the full wallet', () => {
+   assert.equal(find('Swiggy Dec 10').length, 3)
+   assert.deepEqual(find('Swiggy Dec 10 450'), ['TX-1020'])
+ })
++
++test('selecting a card scopes payment history independently of cash flow', () => {
++  const all = transactionsForCard(SEED_TRANSACTIONS, 'all')
++  const debit = transactionsForCard(all, '8026')
++  const credit = transactionsForCard(all, '4417')
++  assert.equal(all.length, 100)
++  assert.equal(debit.length, 22)
++  assert.equal(credit.length, 22)
++  assert.ok(credit.some(tx => tx.type === 'credit'))
++  assert.ok(credit.some(tx => tx.type === 'debit'))
++  const meals = txs => filterTransactions(txs, { ...DEFAULT_FILTERS, query: 'Swiggy Dec 10' }).map(tx => tx.amount)
++  assert.deepEqual(meals(debit), [450])
++  assert.deepEqual(meals(credit), [165])
++  assert.deepEqual(meals(all), [329, 450, 165])
++})
