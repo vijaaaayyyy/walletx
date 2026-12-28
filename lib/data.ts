@@ -68,7 +68,7 @@ export const TYPE_OPTIONS: { value: 'all' | TxType; label: string }[] = [
   { value: 'credit', label: 'Money in' },
 ]
 
-export const SEARCH_SUGGESTIONS = ['blue tokai 450', 'swiggy', 'income', '9 Dec 2026']
+export const SEARCH_SUGGESTIONS = ['Dec 9', 'Nov 14', 'Swiggy', 'Blue Tokai 450']
 
 const moneyFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
 const dateFormatter = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -118,19 +118,26 @@ const SORTERS: Record<SortKey, (a: Transaction, b: Transaction) => number> = {
 
 const months = 'january february march april may june july august september october november december'.split(' ')
 
-function normalizeDates(query: string) {
-  return query.toLowerCase()
+const monthNames = months.flatMap(name => [name, name.slice(0, 3)]).join('|')
+const namedDate = new RegExp(
+  String.raw`\b(?:(${monthNames})\s+(\d{1,2})|(\d{1,2})\s+(${monthNames}))(?:st|nd|rd|th)?\b(?:,?\s+(\d{4})\b)?`,
+  'g',
+)
+
+export function transactionTerms(query: string) {
+  const normalized = query.toLowerCase()
     .replace(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/g,
       (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`)
-    .replace(/\b(\d{1,2})\s+([a-z]+)(?:,?\s+(\d{4}))?\b/g, (match, d, name, y) => {
-      const month = months.findIndex(m => m === name || m.slice(0, 3) === name)
-      if (month < 0) return match
-      return `${y ?? ''}-${String(month + 1).padStart(2, '0')}-${d.padStart(2, '0')}`
+    .replace(namedDate, (_, firstMonth, lastDay, firstDay, lastMonth, year) => {
+      const name = firstMonth || lastMonth
+      const month = months.findIndex(m => m === name || m.slice(0, 3) === name) + 1
+      return `${year ?? ''}-${String(month).padStart(2, '0')}-${(firstDay || lastDay).padStart(2, '0')}`
     })
+  return searchTerms(normalized)
 }
 
 export function filterTransactions(txs: Transaction[], filters: Filters): Transaction[] {
-  const terms = searchTerms(normalizeDates(filters.query))
+  const terms = transactionTerms(filters.query)
   const list = txs.filter((tx) => {
     const day = tx.date.slice(0, 10)
     if (terms.length) {

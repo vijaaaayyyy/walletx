@@ -8,7 +8,8 @@ import {
   SEED_TRANSACTIONS,
   filterTransactions,
   formatMoney,
-  searchTerms,
+  transactionTerms,
+  SORT_OPTIONS,
   type Filters,
   type Transaction,
 } from '@/lib/data'
@@ -48,7 +49,7 @@ export function WalletApp() {
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const rows = useMemo(() => filterTransactions(txs, filters), [txs, filters])
-  const terms = useMemo(() => searchTerms(filters.query), [filters.query])
+  const terms = useMemo(() => transactionTerms(filters.query), [filters.query])
   const slotById = useMemo(() => new Map(txs.map((tx, index) => [tx.id, index])), [txs])
   const totals = useMemo(() => {
     let moneyIn = 0
@@ -196,9 +197,9 @@ export function WalletApp() {
     <div className="min-h-dvh bg-background pb-28">
       <div className="mx-auto w-full max-w-[560px] px-4 lg:max-w-7xl lg:px-10">
         <header className="flex items-center justify-between pt-4">
-          <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-faint">
+          <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-faint lg:text-lg lg:text-brand-ink">
             <WalletIcon className="size-4" />
-            WalletX · Quantum Club demo
+            WalletX <span className="text-xs font-medium text-muted-foreground">· Quantum Club demo</span>
           </span>
           <a
             href="#about"
@@ -209,9 +210,9 @@ export function WalletApp() {
           </a>
         </header>
 
-        <main id="wallet" className="scroll-mt-2 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-10 lg:mt-6">
+        <main id="wallet" className="scroll-mt-2 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-10 lg:mt-5">
           <aside aria-labelledby="wallet-title" className="lg:sticky lg:top-6">
-            <div className="mt-3">
+            <div className="mt-3 lg:mt-0">
               <h1 id="wallet-title" className="text-[34px] font-bold leading-tight tracking-[-0.022em]">
                 Wallet
               </h1>
@@ -232,7 +233,11 @@ export function WalletApp() {
 
           <div className="min-w-0">
             <section aria-label="Transaction search">
-              <div className="sticky top-0 z-30 -mx-4 bg-background/80 px-4 pb-2 pt-2 backdrop-blur-xl">
+              <h2 className="hidden text-[34px] font-bold leading-tight tracking-tight lg:block">Transaction history</h2>
+              <p className="mt-1 mb-5 hidden text-sm text-muted-foreground lg:block">
+                Type a date like Dec 9 or combine it with a merchant, like Swiggy Dec 9.
+              </p>
+              <div className="sticky top-0 z-30 -mx-4 bg-background/80 px-4 pb-2 pt-2 backdrop-blur-xl lg:mx-0 lg:rounded-2xl lg:border lg:border-hairline lg:bg-surface lg:p-4 lg:shadow-sm">
                 <div className="flex gap-2">
                   <div className="relative min-w-0 flex-1">
                     <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-faint" />
@@ -245,10 +250,16 @@ export function WalletApp() {
                       autoCapitalize="off"
                       spellCheck={false}
                       value={filters.query}
-                      onChange={(event) => patchFilters({ query: event.target.value })}
+                      onChange={(event) => {
+                        const query = event.target.value
+                        const hasDate = transactionTerms(query).some(term => /^(?:\d{4})?-\d{2}-\d{2}$/.test(term))
+                        patchFilters(hasDate ? { query, from: '', to: '' } : { query })
+                        const section = event.target.closest('section')
+                        if (section && section.getBoundingClientRect().top < 0) section.scrollIntoView()
+                      }}
                       aria-label="Search transactions"
-                      placeholder="Merchant, amount or date"
-                      className="h-11 w-full min-w-0 rounded-xl bg-fill pl-10 pr-10 text-[16px] text-foreground placeholder:text-faint focus:outline-2 focus:outline-brand [&::-webkit-search-cancel-button]:hidden"
+                      placeholder="Search by name, amount or Dec 9"
+                      className="h-11 lg:h-12 lg:ring-1 lg:ring-hairline lg:bg-background w-full min-w-0 rounded-xl bg-fill pl-10 pr-10 text-[16px] text-foreground placeholder:text-faint focus:outline-2 focus:outline-brand [&::-webkit-search-cancel-button]:hidden"
                     />
                     {filters.query ? (
                       <button
@@ -272,9 +283,10 @@ export function WalletApp() {
                     aria-haspopup="dialog"
                     aria-controls="filter-sheet"
                     aria-label={activeSheetFilters > 0 ? `Filters, ${activeSheetFilters} active` : 'Filters'}
-                    className="relative grid size-11 shrink-0 place-items-center rounded-xl bg-fill text-foreground transition-colors hover:bg-fill-strong active:bg-fill-strong"
+                    className="relative grid size-11 lg:flex lg:h-12 lg:w-auto lg:items-center lg:gap-2 lg:bg-brand lg:px-5 lg:font-medium lg:text-brand-foreground lg:hover:bg-brand lg:hover:opacity-90 shrink-0 place-items-center rounded-xl bg-fill text-foreground transition-colors hover:bg-fill-strong active:bg-fill-strong"
                   >
                     <SlidersIcon className="size-5" />
+                    <span className="hidden lg:inline">Filters</span>
                     {activeSheetFilters > 0 ? (
                       <span
                         aria-hidden="true"
@@ -285,13 +297,30 @@ export function WalletApp() {
                     ) : null}
                   </button>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm lg:mt-3">
+                  <select
+                    aria-label="Category"
+                    className="hidden rounded-lg bg-fill px-2 py-2 lg:block"
+                    value={filters.category}
+                    onChange={event => patchFilters({ category: event.target.value })}
+                  >
+                    <option value="all">All categories</option>
+                    {CATEGORIES.map(category => <option key={category}>{category}</option>)}
+                  </select>
+                  <select
+                    aria-label="Sort transactions"
+                    className="hidden rounded-lg bg-fill px-2 py-2 lg:block"
+                    value={filters.sort}
+                    onChange={event => patchFilters({ sort: event.target.value as Filters['sort'] })}
+                  >
+                    {SORT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
                   {filters.from !== filters.to ? (
                     <button className="rounded-xl bg-brand-soft px-3 py-2 text-brand-ink" onClick={() => setSheetOpen(true)}>
                       {filters.from || 'Start'} – {filters.to || 'End'}
                     </button>
                   ) : (
-                    <label className="flex items-center gap-2 rounded-xl bg-fill px-3 py-2">
+                    <label className={cn("flex items-center gap-2 rounded-xl bg-fill px-3 py-2", !filters.from && "lg:hidden")}>
                       Date
                       <input
                         type="date"
@@ -309,7 +338,7 @@ export function WalletApp() {
                       Clear date
                     </button>
                   ) : (
-                    <span className="text-xs text-muted-foreground">Nov – Dec 2026</span>
+                    <span className="text-xs text-muted-foreground lg:hidden">Nov – Dec 2026</span>
                   )}
                   {(activeSheetFilters || filters.query || filters.category !== 'all' || filters.sort !== 'newest') ? (
                     <button className="ml-auto py-2 font-medium text-brand-ink" onClick={resetFilters}>Reset all</button>
@@ -318,7 +347,7 @@ export function WalletApp() {
               </div>
 
               <div
-                className="no-scrollbar lg:flex-wrap -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 pt-1"
+                className="no-scrollbar lg:hidden -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 pt-1"
                 role="group"
                 aria-label="Filter by category"
               >
@@ -343,7 +372,7 @@ export function WalletApp() {
                 })}
               </div>
 
-              <p className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1.5 text-[13px] text-faint">
+              <p className="mt-2.5 flex lg:hidden flex-wrap items-center gap-x-1.5 gap-y-1.5 text-[13px] text-faint">
                 <span>Try</span>
                 {SEARCH_SUGGESTIONS.map((suggestion) => (
                   <button
@@ -360,7 +389,7 @@ export function WalletApp() {
               <section aria-labelledby="tx-list-title" className="mt-4">
                 <div className="mb-2 flex items-baseline justify-between gap-3">
                   <h2 id="tx-list-title" className="text-[20px] font-bold tracking-[-0.02em]">
-                    Transactions
+                    {filters.query.trim() ? 'Search results' : 'Transactions'}
                   </h2>
                   <p role="status" aria-live="polite" className="text-[13px] text-faint">
                     Showing{' '}
@@ -371,6 +400,7 @@ export function WalletApp() {
 
                 <TransactionList
                   rows={rows}
+                  query={filters.query.trim()}
                   terms={terms}
                   chain={chain}
                   slotById={slotById}

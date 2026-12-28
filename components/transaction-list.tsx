@@ -3,6 +3,7 @@ import type { ChainBlock } from '@/lib/ledger'
 import { TransactionRow } from './transaction-row'
 
 type TransactionListProps = {
+  query: string
   rows: Transaction[]
   terms: string[]
   chain: ChainBlock[]
@@ -16,6 +17,7 @@ type TransactionListProps = {
 
 export function TransactionList({
   rows,
+  query,
   terms,
   chain,
   slotById,
@@ -27,10 +29,10 @@ export function TransactionList({
 }: TransactionListProps) {
   if (rows.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-hairline bg-surface px-4 py-10 text-center">
-        <p className="text-[15px] font-semibold">No transactions found</p>
+      <div className="rounded-2xl border border-dashed border-hairline bg-surface px-4 py-10 text-center break-words">
+        <p className="text-[15px] font-semibold">No transactions found{query && ` for “${query}”`}</p>
         <p className="mt-1 text-[13.5px] text-muted-foreground">
-          Try a different word or reset the filters.
+          Try Dec 9 or Nov 14, or reset the filters.
         </p>
       </div>
     )

@@ -35,7 +35,7 @@ export function TransactionRow({
         type="button"
         onClick={() => onToggle(tx.id)}
         aria-expanded={expanded}
-        className="flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors active:bg-fill"
+        className="flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors active:bg-fill lg:hover:bg-brand-soft lg:items-center lg:px-5 lg:py-4"
       >
         <span
           className={cn(
@@ -46,14 +46,14 @@ export function TransactionRow({
           {categoryIcon(tx.category, 'size-5')}
         </span>
 
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(0,1fr)_134px_94px] lg:items-center lg:gap-x-3">
+          <span className="flex items-baseline justify-between gap-3 lg:contents">
             <span className="truncate text-[16px] font-semibold tracking-[-0.01em]">
               <Highlight text={tx.merchant} terms={terms} />
             </span>
             <span
               className={cn(
-                'shrink-0 text-[16px] font-semibold tabular-nums',
+                'lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:text-right shrink-0 text-[16px] font-semibold tabular-nums',
                 tx.type === 'credit' ? 'text-brand' : 'text-foreground',
               )}
             >
@@ -61,13 +61,14 @@ export function TransactionRow({
             </span>
           </span>
 
-          <span className="mt-0.5 block truncate text-[13.5px] text-muted-foreground">
+          <span className="lg:col-start-1 lg:row-start-2 mt-0.5 block truncate text-[13.5px] text-muted-foreground">
             <Highlight text={tx.note} terms={terms} />
           </span>
 
-          <span className="mt-1 flex items-center gap-1.5 text-[12px] text-faint">
+          <span className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0 lg:text-muted-foreground mt-1 flex items-center gap-1.5 text-[12px] text-faint">
             <span className="truncate">
-              {formatDate(tx.date)} · <Highlight text={tx.method} terms={terms} />
+              {formatDate(tx.date)}<span className="lg:hidden"> · </span>
+              <span className="lg:block lg:truncate"><Highlight text={tx.method} terms={terms} /></span>
             </span>
             {tx.tampered ? (
               <span className="ml-auto shrink-0 rounded-md bg-danger px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-on-dark">

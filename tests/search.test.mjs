@@ -21,3 +21,14 @@ test('calendar boundaries include the full day and respect other filters', () =>
   assert.deepEqual(find('', { ...day, type: 'credit' }), [])
   assert.deepEqual(find('swiggy', { ...day, to: '2026-12-09' }), ['TX-1009', 'TX-1005'])
 })
+
+test('month-first dates match every record on that day, independent of its ID', () => {
+  const records = ['00:01', '23:59'].map(time => ({
+    ...SEED_TRANSACTIONS[0], id: time, date: `2026-12-10T${time}:00`,
+  }))
+  for (const query of ['dec 10', 'December 10, 2026', '10 Dec', 'Dec 10th']) {
+    assert.deepEqual(filterTransactions([...SEED_TRANSACTIONS, ...records], { ...DEFAULT_FILTERS, query }), records.slice().reverse())
+  }
+  assert.deepEqual(find('Dec 10'), [])
+  assert.deepEqual(find('Swiggy Dec 9'), ['TX-1009'])
+})
