@@ -218,12 +218,14 @@ export function PrivateWallet() {
                   ) : mode === 'samples' ? (
                     <>
                       <p>Checked samples move out of the public view. Their original values remain public in the source. Changing the selection resets wallet filters and the ledger demo.</p>
+                      <div className="max-h-[40dvh] space-y-3 overflow-y-auto rounded-xl bg-fill p-3">
                       {SEED_TRANSACTIONS.map(tx => (
                         <label key={tx.id} className="flex items-center gap-3">
                           <input className="size-5 shrink-0" type="checkbox" name="hide" value={tx.id} defaultChecked={hidden.includes(tx.id)} />
-                          {tx.merchant} · {formatDate(tx.date)}
+                          {tx.merchant} · {formatDate(tx.date)} · {formatSignedAmount(tx)}
                         </label>
                       ))}
+                      </div>
                     </>
                   ) : (
                     <>

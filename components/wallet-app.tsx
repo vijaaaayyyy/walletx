@@ -25,7 +25,7 @@ import { TabBar } from './tab-bar'
 import { TransactionList } from './transaction-list'
 import { WalletCard } from './wallet-card'
 
-
+const PAGE_SIZE = 10
 
 const IDLE_STATUS: LedgerStatus = {
   kind: 'idle',
@@ -51,7 +51,20 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
   const filterButtonRef = useRef<HTMLButtonElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
+  const [pageIndex, setPageIndex] = useState(0)
   const rows = useMemo(() => filterTransactions(txs, filters), [txs, filters])
+  const pageCount = Math.ceil(rows.length / PAGE_SIZE)
+  const page = Math.min(pageIndex, Math.max(0, pageCount - 1))
+  const start = page * PAGE_SIZE
+  const pageRows = rows.slice(start, start + PAGE_SIZE)
+  const listTitle = useRef<HTMLHeadingElement>(null)
+
+  function goToPage(next: number) {
+    setPageIndex(next)
+    listTitle.current?.focus({ preventScroll: true })
+    listTitle.current?.scrollIntoView({ block: 'start' })
+  }
+
   const terms = useMemo(() => transactionTerms(filters.query), [filters.query])
   const slotById = useMemo(() => new Map(txs.map((tx, index) => [tx.id, index])), [txs])
   const totals = useMemo(() => {
@@ -70,10 +83,12 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
     (filters.from || filters.to ? 1 : 0)
 
   const patchFilters = useCallback((patch: Partial<Filters>) => {
+    setPageIndex(0)
     setFilters((current) => ({ ...current, ...patch }))
   }, [])
 
   const resetFilters = useCallback(() => {
+    setPageIndex(0)
     setFilters({ ...DEFAULT_FILTERS })
   }, [])
 
@@ -330,7 +345,7 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
                       Clear date
                     </button>
                   ) : (
-                    <span className="text-xs text-muted-foreground lg:hidden">Nov – Dec 2026</span>
+                    <span className="text-xs text-muted-foreground lg:hidden">Sep – Dec 2026</span>
                   )}
                   {(activeSheetFilters || filters.query || filters.category !== 'all' || filters.sort !== 'newest') ? (
                     <button className="ml-auto py-2 font-medium text-brand-ink" onClick={resetFilters}>Reset all</button>
@@ -379,19 +394,19 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
               </p>
 
               <section aria-labelledby="tx-list-title" className="mt-4">
-                <div className="mb-2 flex items-baseline justify-between gap-3">
-                  <h2 id="tx-list-title" className="text-[20px] font-bold tracking-[-0.02em]">
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-1">
+                  <h2 id="tx-list-title" ref={listTitle} tabIndex={-1} className="scroll-mt-52 text-[20px] font-bold tracking-[-0.02em]">
                     {filters.query.trim() ? 'Search results' : 'Transactions'}
                   </h2>
                   <p role="status" aria-live="polite" className="text-[13px] text-faint">
-                    Showing{' '}
-                    <span className="font-semibold tabular-nums text-muted-foreground">{rows.length}</span> of{' '}
-                    {txs.length}
+                    {pageCount > 1 ? `${start + 1}–${start + pageRows.length} of ` : 'Showing '}
+                    <span className="font-semibold tabular-nums text-muted-foreground">{rows.length}</span>
+                    {rows.length !== txs.length && ' matches'}
                   </p>
                 </div>
 
                 <TransactionList
-                  rows={rows}
+                  rows={pageRows}
                   query={filters.query.trim()}
                   terms={terms}
                   chain={chain}
@@ -402,6 +417,20 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
                   onToggle={toggleExpanded}
                   onToggleGrover={toggleGrover}
                 />
+                {pageCount > 1 && (
+                  <nav aria-label="Transaction pages" className="mt-3 flex items-center justify-between gap-1 text-sm">
+                    <button disabled={page === 0} onClick={() => goToPage(page - 1)}
+                      className="h-11 rounded-xl bg-surface px-3 font-medium text-brand-ink disabled:opacity-40">Previous</button>
+                    <select aria-label="Transaction page" className="min-w-0 rounded-xl bg-fill p-2"
+                      value={page} onChange={event => goToPage(Number(event.target.value))}>
+                      {Array.from({ length: pageCount }, (_, i) => (
+                        <option key={i} value={i}>Page {i + 1} of {pageCount}</option>
+                      ))}
+                    </select>
+                    <button disabled={page + 1 === pageCount} onClick={() => goToPage(page + 1)}
+                      className="h-11 rounded-xl bg-surface px-3 font-medium text-brand-ink disabled:opacity-40">Next</button>
+                  </nav>
+                )}
               </section>
             </section>
 

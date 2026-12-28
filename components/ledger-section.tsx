@@ -94,7 +94,7 @@ export function LedgerSection({
           <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-faint">
             Chain · {chain.length} blocks
           </p>
-          <ol className="mt-2 flex flex-wrap gap-1.5">
+          <ol tabIndex={0} aria-label="Ledger blocks" className="mt-2 grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto p-1 sm:grid-cols-5 lg:grid-cols-6">
             {chain.map((rec, index) => {
               const broken = brokenBlocks.has(index)
               return (
@@ -102,13 +102,13 @@ export function LedgerSection({
                   key={rec.id}
                   title={`Block ${index} · ${rec.id}\nhash: ${rec.hash}\nprev: ${rec.prevHash}`}
                   className={cn(
-                    'min-w-[78px] rounded-lg border px-2 py-1.5 font-mono',
+                    'min-w-0 rounded-lg border px-2 py-1.5 font-mono',
                     broken ? 'border-danger bg-danger-soft' : 'border-hairline bg-surface',
                     index === firstBroken && 'ring-2 ring-danger/40',
                   )}
                 >
                   <span className={cn('block text-[9.5px] leading-tight', broken ? 'text-danger' : 'text-faint')}>
-                    block {index}
+                    block {index}{broken ? ' !' : ''}
                   </span>
                   <span
                     className={cn(

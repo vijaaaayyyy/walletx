@@ -12,8 +12,8 @@ export function AboutSection() {
         <article className="rounded-2xl bg-surface p-4">
           <h3 className="text-[15px] font-semibold tracking-[-0.01em]">What you can do here</h3>
           <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">
-            Search, filter and sort 12 sample transactions in the Wallet tab. Open any row to see its ledger
-            record, and run a simulated Grover search that finds it in 3 steps. The Ledger tab lets you edit a
+            Search, filter and sort 100 sample transactions in the Wallet tab. Open any row to see its ledger
+            record, and run a simulated Grover search that boosts its probability over 8 iterations. The Ledger tab lets you edit a
             record and check whether the hash chain notices.
           </p>
         </article>
@@ -24,7 +24,7 @@ export function AboutSection() {
             <li>Search, filters, sorting and the ledger math run entirely in your browser.</li>
             <li>The hash chain uses real SHA-256 with a fixed JSON key order.</li>
             <li>
-              Grover&apos;s algorithm is simulated classically with 16 probability amplitudes (4 qubits, 3
+              Grover&apos;s algorithm is simulated classically with 128 probability amplitudes (7 qubits, 8
               iterations). It is not running on quantum hardware.
             </li>
             <li>All transactions, merchants and references are fictional sample data.</li>

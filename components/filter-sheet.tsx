@@ -50,7 +50,7 @@ function DateFilter({ transactions, filters: { from, to }, onChange }: Pick<Filt
         </div>
         <button className="text-sm font-medium text-brand-ink" onClick={clear}>Clear</button>
       </div>
-      <div className="my-2 flex justify-center gap-2">
+      <div className="my-2 grid grid-cols-2 gap-1 sm:grid-cols-4">
         {months.map(m => (
           <button key={m} className={choice} aria-pressed={m === month} onClick={() => setMonth(m)}>
             {monthTitle.format(new Date(m + '-01T12:00:00'))}

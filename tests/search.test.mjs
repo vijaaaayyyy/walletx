@@ -27,8 +27,18 @@ test('month-first dates match every record on that day, independent of its ID', 
     ...SEED_TRANSACTIONS[0], id: time, date: `2026-12-10T${time}:00`,
   }))
   for (const query of ['dec 10', 'December 10, 2026', '10 Dec', 'Dec 10th']) {
-    assert.deepEqual(filterTransactions([...SEED_TRANSACTIONS, ...records], { ...DEFAULT_FILTERS, query }), records.slice().reverse())
+    assert.deepEqual(filterTransactions(records, { ...DEFAULT_FILTERS, query }), records.slice().reverse())
   }
-  assert.deepEqual(find('Dec 10'), [])
+  assert.equal(find('Dec 10').length, 3)
   assert.deepEqual(find('Swiggy Dec 9'), ['TX-1009'])
+})
+
+test('progressively narrow similar transactions across the full wallet', () => {
+  assert.equal(new Set(SEED_TRANSACTIONS.map(tx => tx.id)).size, 100)
+  assert.equal(new Set(SEED_TRANSACTIONS.map(tx => tx.ref)).size, 100)
+  assert.deepEqual(find('Sept 1'), find('September 1'))
+  assert.equal(find('Swiggy').length, 15)
+  assert.equal(find('Swiggy Dec').length, 8)
+  assert.equal(find('Swiggy Dec 10').length, 3)
+  assert.deepEqual(find('Swiggy Dec 10 450'), ['TX-1020'])
 })

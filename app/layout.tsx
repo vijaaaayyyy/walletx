@@ -10,7 +10,7 @@ const inter = Inter({
 
 const title = 'Mock Wallet — search, Grover search & hash-chain demo'
 const description =
-  'Search 12 sample wallet transactions, run a simulated Grover search over a 16-slot register, and test a hash-chained ledger that catches edits.'
+  'Search 100 sample wallet transactions, run a simulated Grover search over a 128-slot register, and test a hash-chained ledger that catches edits.'
 
 export const metadata: Metadata = {
   title: {

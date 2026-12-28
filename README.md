@@ -4,8 +4,8 @@ A small Next.js demo wallet app that shows sample transactions with search/filte
 
 ## Features
 
-- **Transaction wallet UI** — browse, search, and filter 12 sample transactions (category, type, amount/date range, sort).
-- **Grover search demo** — simulated 4-qubit (16-slot) Grover search showing probability amplification for a selected transaction.
+- **Transaction wallet UI** — browse, search, and filter 100 sample transactions (category, type, amount/date range, sort).
+- **Grover search demo** — simulated 7-qubit (128-slot) Grover search showing probability amplification for a selected transaction.
 - **Hash-chain ledger demo** — SHA-256 chained transaction records; verify integrity, tamper with an entry, rebuild, or reset.
 
 ## Tech stack
