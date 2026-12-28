@@ -1,0 +1,384 @@
+'use client'
+
+import { useCallback, useMemo, useRef, useState } from 'react'
+import {
+  CATEGORIES,
+  DEFAULT_FILTERS,
+  SEARCH_SUGGESTIONS,
+  SEED_TRANSACTIONS,
+  filterTransactions,
+  formatMoney,
+  searchTerms,
+  type Filters,
+  type Transaction,
+} from '@/lib/data'
+import { buildChain, verifyLedger, type ChainBlock } from '@/lib/ledger'
+import { cn } from '@/lib/utils'
+import { AboutSection } from './about-section'
+import { FilterSheet } from './filter-sheet'
+import { InfoIcon, SearchIcon, SlidersIcon, WalletIcon, XCircleIcon } from './icons'
+import { LedgerSection, type LedgerStatus } from './ledger-section'
+import { TabBar } from './tab-bar'
+import { TransactionList } from './transaction-list'
+import { WalletCard } from './wallet-card'
+
+const seedTransactions = (): Transaction[] => SEED_TRANSACTIONS.map((tx) => ({ ...tx }))
+
+const IDLE_STATUS: LedgerStatus = {
+  kind: 'idle',
+  title: 'Not verified yet.',
+  lines: [
+    `Press Verify ledger to recompute every hash from block 0 to block ${SEED_TRANSACTIONS.length - 1}.`,
+  ],
+}
+
+export function WalletApp() {
+  const [txs, setTxs] = useState<Transaction[]>(seedTransactions)
+  const [chain, setChain] = useState<ChainBlock[]>(() => buildChain(SEED_TRANSACTIONS))
+  const [filters, setFilters] = useState<Filters>({ ...DEFAULT_FILTERS })
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
+  const [groverIds, setGroverIds] = useState<Set<string>>(new Set())
+  const [masked, setMasked] = useState(false)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [status, setStatus] = useState<LedgerStatus>(IDLE_STATUS)
+  const [brokenBlocks, setBrokenBlocks] = useState<Set<number>>(new Set())
+  const [firstBroken, setFirstBroken] = useState(-1)
+
+  const filterButtonRef = useRef<HTMLButtonElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+
+  const rows = useMemo(() => filterTransactions(txs, filters), [txs, filters])
+  const terms = useMemo(() => searchTerms(filters.query), [filters.query])
+  const slotById = useMemo(() => new Map(txs.map((tx, index) => [tx.id, index])), [txs])
+  const totals = useMemo(() => {
+    let moneyIn = 0
+    let moneyOut = 0
+    for (const tx of rows) {
+      if (tx.type === 'credit') moneyIn += tx.amount
+      else moneyOut += tx.amount
+    }
+    return { moneyIn, moneyOut }
+  }, [rows])
+
+  const activeSheetFilters =
+    (filters.type !== 'all' ? 1 : 0) +
+    (filters.min !== null || filters.max !== null ? 1 : 0) +
+    (filters.from || filters.to ? 1 : 0)
+
+  const patchFilters = useCallback((patch: Partial<Filters>) => {
+    setFilters((current) => ({ ...current, ...patch }))
+  }, [])
+
+  const resetFilters = useCallback(() => {
+    setFilters({ ...DEFAULT_FILTERS })
+  }, [])
+
+  const closeSheet = useCallback(() => {
+    setSheetOpen(false)
+    filterButtonRef.current?.focus()
+  }, [])
+
+  function toggleExpanded(id: string) {
+    const expanding = !expandedIds.has(id)
+    const nextExpanded = new Set(expandedIds)
+    if (expanding) nextExpanded.add(id)
+    else nextExpanded.delete(id)
+    setExpandedIds(nextExpanded)
+
+    if (!expanding && groverIds.has(id)) {
+      const nextGrover = new Set(groverIds)
+      nextGrover.delete(id)
+      setGroverIds(nextGrover)
+    }
+  }
+
+  function toggleGrover(id: string) {
+    const next = new Set(groverIds)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setGroverIds(next)
+  }
+
+  function handleVerify() {
+    const result = verifyLedger(txs, chain)
+
+    if (result.broken.length === 0) {
+      setBrokenBlocks(new Set())
+      setFirstBroken(-1)
+      setStatus({
+        kind: 'ok',
+        title: `Verified — all ${result.total} blocks match.`,
+        lines: [
+          "Each block's hash was recomputed from the previous block's stored hash plus the block's own fields, and it matched the stored hash.",
+        ],
+      })
+      return
+    }
+
+    const first = result.broken[0]
+    setBrokenBlocks(new Set(result.broken.map((block) => block.index)))
+    setFirstBroken(first.index)
+
+    const lines: string[] = [
+      `Stored hash: ${first.rec.hash.slice(0, 16)}…  ·  Recomputed: ${first.recomputed.slice(0, 16)}…`,
+    ]
+    for (const change of first.changes) {
+      const from = typeof change.from === 'number' ? formatMoney(change.from) : String(change.from)
+      const to = typeof change.to === 'number' ? formatMoney(change.to) : String(change.to)
+      lines.push(`Field changed: ${change.key} ${from} → ${to}`)
+    }
+    lines.push(
+      `Blocks after it still match, because this check walks the stored chain: block ${first.index + 1} still points at block ${first.index}'s stored hash. Rewriting every later hash is what Rebuild chain does.`,
+    )
+
+    setStatus({
+      kind: 'fail',
+      title: `Verification failed at block ${first.index} — ${first.tx.id} (${first.tx.merchant})`,
+      lines,
+    })
+  }
+
+  function handleTamper() {
+    const candidates = txs.filter((tx) => !tx.tampered)
+    if (candidates.length === 0) return
+
+    const target = candidates[Math.floor(Math.random() * candidates.length)]
+    const oldAmount = target.amount
+    const newAmount = oldAmount * 3 + 137
+
+    setTxs(
+      txs.map((tx) => (tx.id === target.id ? { ...tx, amount: newAmount, tampered: { oldAmount } } : tx)),
+    )
+    setBrokenBlocks(new Set())
+    setFirstBroken(-1)
+    setStatus({
+      kind: 'idle',
+      title: `Ledger edited: ${target.id} (${target.merchant}).`,
+      lines: [
+        `Amount changed ${formatMoney(oldAmount)} → ${formatMoney(newAmount)}. The stored hashes were not updated.`,
+        'The list now shows the edited amount. Press Verify ledger to see the chain catch it.',
+      ],
+    })
+  }
+
+  function handleRebuild() {
+    const cleaned = txs.map((tx) => {
+      const copy = { ...tx }
+      delete copy.tampered
+      return copy
+    })
+    setTxs(cleaned)
+    setChain(buildChain(cleaned))
+    setBrokenBlocks(new Set())
+    setFirstBroken(-1)
+    setStatus({
+      kind: 'idle',
+      title: 'Chain rebuilt for the edited data.',
+      lines: [
+        'Every stored hash was recomputed from the edited amounts, so Verify ledger would now pass.',
+        'That is the honest limit of a plain hash chain: it detects edits only while the newest hash is stored somewhere the editor cannot rewrite. Real systems anchor or sign that head hash.',
+      ],
+    })
+  }
+
+  function handleReset() {
+    const fresh = seedTransactions()
+    setTxs(fresh)
+    setChain(buildChain(fresh))
+    setExpandedIds(new Set())
+    setGroverIds(new Set())
+    setBrokenBlocks(new Set())
+    setFirstBroken(-1)
+    setStatus(IDLE_STATUS)
+  }
+
+  return (
+    <div className="min-h-dvh bg-background pb-28">
+      <div className="mx-auto w-full max-w-[560px] px-4">
+        <header className="flex items-center justify-between pt-4">
+          <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-faint">
+            <WalletIcon className="size-4" />
+            Mock Wallet
+          </span>
+          <a
+            href="#about"
+            aria-label="About this demo"
+            className="grid size-8 place-items-center rounded-full bg-fill text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <InfoIcon className="size-[18px]" />
+          </a>
+        </header>
+
+        <main>
+          <section id="wallet" aria-labelledby="wallet-title" className="scroll-mt-2">
+            <div className="mt-3">
+              <h1 id="wallet-title" className="text-[34px] font-bold leading-tight tracking-[-0.022em]">
+                Wallet
+              </h1>
+              <p className="mt-0.5 text-[15px] text-muted-foreground">My cards &amp; transactions</p>
+            </div>
+
+            <WalletCard
+              moneyIn={totals.moneyIn}
+              moneyOut={totals.moneyOut}
+              matchCount={rows.length}
+              totalCount={txs.length}
+              masked={masked}
+              onToggleMasked={() => setMasked((value) => !value)}
+            />
+
+            <div>
+              <div className="sticky top-0 z-30 -mx-4 bg-background/80 px-4 pb-2 pt-2 backdrop-blur-xl">
+                <div className="flex gap-2">
+                  <div className="relative min-w-0 flex-1">
+                    <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-faint" />
+                    <input
+                      ref={searchInputRef}
+                      type="search"
+                      inputMode="search"
+                      enterKeyHint="search"
+                      autoComplete="off"
+                      autoCapitalize="off"
+                      spellCheck={false}
+                      value={filters.query}
+                      onChange={(event) => patchFilters({ query: event.target.value })}
+                      aria-label="Search transactions"
+                      placeholder="Search transactions"
+                      className="h-11 w-full min-w-0 rounded-xl bg-fill pl-10 pr-10 text-[16px] text-foreground placeholder:text-faint focus:outline-2 focus:outline-brand [&::-webkit-search-cancel-button]:hidden"
+                    />
+                    {filters.query ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          patchFilters({ query: '' })
+                          searchInputRef.current?.focus()
+                        }}
+                        aria-label="Clear search"
+                        className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-faint transition-colors hover:text-muted-foreground"
+                      >
+                        <XCircleIcon className="size-[18px]" />
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <button
+                    ref={filterButtonRef}
+                    type="button"
+                    onClick={() => setSheetOpen(true)}
+                    aria-haspopup="dialog"
+                    aria-controls="filter-sheet"
+                    aria-label={activeSheetFilters > 0 ? `Filters, ${activeSheetFilters} active` : 'Filters'}
+                    className="relative grid size-11 shrink-0 place-items-center rounded-xl bg-fill text-foreground transition-colors hover:bg-fill-strong active:bg-fill-strong"
+                  >
+                    <SlidersIcon className="size-5" />
+                    {activeSheetFilters > 0 ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-brand text-[11px] font-semibold leading-none text-brand-foreground"
+                      >
+                        {activeSheetFilters}
+                      </span>
+                    ) : null}
+                  </button>
+                </div>
+              </div>
+
+              <div
+                className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 pt-1"
+                role="group"
+                aria-label="Filter by category"
+              >
+                {['all', ...CATEGORIES].map((category) => {
+                  const isActive = filters.category === category
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => patchFilters({ category })}
+                      className={cn(
+                        'h-8 shrink-0 rounded-full px-3.5 text-[13.5px] font-medium transition-colors',
+                        isActive
+                          ? 'bg-brand text-brand-foreground'
+                          : 'bg-fill text-muted-foreground hover:text-foreground active:bg-fill-strong',
+                      )}
+                    >
+                      {category === 'all' ? 'All' : category}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <p className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1.5 text-[13px] text-faint">
+                <span>Try</span>
+                {SEARCH_SUGGESTIONS.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => patchFilters({ query: suggestion })}
+                    className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[12.5px] font-medium text-brand-ink transition-opacity active:opacity-70"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </p>
+
+              <section aria-labelledby="tx-list-title" className="mt-4">
+                <div className="mb-2 flex items-baseline justify-between gap-3">
+                  <h2 id="tx-list-title" className="text-[20px] font-bold tracking-[-0.02em]">
+                    Transactions
+                  </h2>
+                  <p role="status" aria-live="polite" className="text-[13px] text-faint">
+                    Showing{' '}
+                    <span className="font-semibold tabular-nums text-muted-foreground">{rows.length}</span> of{' '}
+                    {txs.length}
+                  </p>
+                </div>
+
+                <TransactionList
+                  rows={rows}
+                  terms={terms}
+                  chain={chain}
+                  slotById={slotById}
+                  totalTxs={txs.length}
+                  expandedIds={expandedIds}
+                  groverIds={groverIds}
+                  onToggle={toggleExpanded}
+                  onToggleGrover={toggleGrover}
+                />
+              </section>
+            </div>
+          </section>
+
+          <LedgerSection
+            chain={chain}
+            brokenBlocks={brokenBlocks}
+            firstBroken={firstBroken}
+            status={status}
+            onVerify={handleVerify}
+            onTamper={handleTamper}
+            onRebuild={handleRebuild}
+            onReset={handleReset}
+          />
+
+          <AboutSection />
+        </main>
+
+        <footer className="mt-10 border-t border-hairline pb-2 pt-4 text-[12px] leading-relaxed text-faint">
+          All names, amounts and references are sample data made up for this demo.
+        </footer>
+      </div>
+
+      <TabBar />
+
+      <FilterSheet
+        open={sheetOpen}
+        filters={filters}
+        resultCount={rows.length}
+        onChange={patchFilters}
+        onReset={resetFilters}
+        onClose={closeSheet}
+      />
+    </div>
+  )
+}
