@@ -68,7 +68,7 @@ export const TYPE_OPTIONS: { value: 'all' | TxType; label: string }[] = [
   { value: 'credit', label: 'Money in' },
 ]
 
-export const SEARCH_SUGGESTIONS = ['blue tokai 450', 'swiggy', 'income', 'rent']
+export const SEARCH_SUGGESTIONS = ['blue tokai 450', 'swiggy', 'income', '9 Dec 2026']
 
 const moneyFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
 const dateFormatter = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -116,15 +116,38 @@ const SORTERS: Record<SortKey, (a: Transaction, b: Transaction) => number> = {
   merchant: (a, b) => a.merchant.localeCompare(b.merchant) || b.date.localeCompare(a.date),
 }
 
+const months = 'january february march april may june july august september october november december'.split(' ')
+
+function normalizeDates(query: string) {
+  return query.toLowerCase()
+    .replace(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/g,
+      (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`)
+    .replace(/\b(\d{1,2})\s+([a-z]+)(?:,?\s+(\d{4}))?\b/g, (match, d, name, y) => {
+      const month = months.findIndex(m => m === name || m.slice(0, 3) === name)
+      if (month < 0) return match
+      return `${y ?? ''}-${String(month + 1).padStart(2, '0')}-${d.padStart(2, '0')}`
+    })
+}
+
 export function filterTransactions(txs: Transaction[], filters: Filters): Transaction[] {
-  const terms = searchTerms(filters.query)
+  const terms = searchTerms(normalizeDates(filters.query))
   const list = txs.filter((tx) => {
-    if (terms.length && !terms.every((term) => haystack(tx).includes(term))) return false
+    const day = tx.date.slice(0, 10)
+    if (terms.length) {
+      const text = haystack(tx)
+      const month = months[Number(day.slice(5, 7)) - 1]
+      if (!terms.every(term => {
+        if (/^(?:\d{4})?-\d{2}-\d{2}$/.test(term)) return day.endsWith(term)
+        if (months.some(name => name === term || name.slice(0, 3) === term)) {
+          return term === month || term === month.slice(0, 3)
+        }
+        return text.includes(term) || (/^\d{4}(?:-\d{2})?$/.test(term) && day.startsWith(term))
+      })) return false
+    }
     if (filters.type !== 'all' && tx.type !== filters.type) return false
     if (filters.category !== 'all' && tx.category !== filters.category) return false
     if (filters.min !== null && tx.amount < filters.min) return false
     if (filters.max !== null && tx.amount > filters.max) return false
-    const day = tx.date.slice(0, 10)
     if (filters.from && day < filters.from) return false
     if (filters.to && day > filters.to) return false
     return true

@@ -194,11 +194,11 @@ export function WalletApp() {
 
   return (
     <div className="min-h-dvh bg-background pb-28">
-      <div className="mx-auto w-full max-w-[560px] px-4">
+      <div className="mx-auto w-full max-w-[560px] px-4 lg:max-w-7xl lg:px-10">
         <header className="flex items-center justify-between pt-4">
           <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-faint">
             <WalletIcon className="size-4" />
-            Mock Wallet
+            WalletX · Quantum Club demo
           </span>
           <a
             href="#about"
@@ -209,13 +209,13 @@ export function WalletApp() {
           </a>
         </header>
 
-        <main>
-          <section id="wallet" aria-labelledby="wallet-title" className="scroll-mt-2">
+        <main id="wallet" className="scroll-mt-2 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-10 lg:mt-6">
+          <aside aria-labelledby="wallet-title" className="lg:sticky lg:top-6">
             <div className="mt-3">
               <h1 id="wallet-title" className="text-[34px] font-bold leading-tight tracking-[-0.022em]">
                 Wallet
               </h1>
-              <p className="mt-0.5 text-[15px] text-muted-foreground">My cards &amp; transactions</p>
+              <p className="mt-0.5 text-[15px] text-muted-foreground">Transaction summary</p>
             </div>
 
             <WalletCard
@@ -227,7 +227,11 @@ export function WalletApp() {
               onToggleMasked={() => setMasked((value) => !value)}
             />
 
-            <div>
+            <TabBar />
+          </aside>
+
+          <div className="min-w-0">
+            <section aria-label="Transaction search">
               <div className="sticky top-0 z-30 -mx-4 bg-background/80 px-4 pb-2 pt-2 backdrop-blur-xl">
                 <div className="flex gap-2">
                   <div className="relative min-w-0 flex-1">
@@ -243,7 +247,7 @@ export function WalletApp() {
                       value={filters.query}
                       onChange={(event) => patchFilters({ query: event.target.value })}
                       aria-label="Search transactions"
-                      placeholder="Search transactions"
+                      placeholder="Merchant, amount or date"
                       className="h-11 w-full min-w-0 rounded-xl bg-fill pl-10 pr-10 text-[16px] text-foreground placeholder:text-faint focus:outline-2 focus:outline-brand [&::-webkit-search-cancel-button]:hidden"
                     />
                     {filters.query ? (
@@ -281,10 +285,40 @@ export function WalletApp() {
                     ) : null}
                   </button>
                 </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                  {filters.from !== filters.to ? (
+                    <button className="rounded-xl bg-brand-soft px-3 py-2 text-brand-ink" onClick={() => setSheetOpen(true)}>
+                      {filters.from || 'Start'} – {filters.to || 'End'}
+                    </button>
+                  ) : (
+                    <label className="flex items-center gap-2 rounded-xl bg-fill px-3 py-2">
+                      Date
+                      <input
+                        type="date"
+                        aria-label="Transaction date"
+                        min="2026-11-01"
+                        max="2026-12-31"
+                        className="min-w-0 bg-transparent"
+                        value={filters.from}
+                        onChange={({ target }) => patchFilters({ from: target.value, to: target.value })}
+                      />
+                    </label>
+                  )}
+                  {filters.from || filters.to ? (
+                    <button className="py-2 text-brand-ink" onClick={() => patchFilters({ from: '', to: '' })}>
+                      Clear date
+                    </button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Nov – Dec 2026</span>
+                  )}
+                  {(activeSheetFilters || filters.query || filters.category !== 'all' || filters.sort !== 'newest') ? (
+                    <button className="ml-auto py-2 font-medium text-brand-ink" onClick={resetFilters}>Reset all</button>
+                  ) : null}
+                </div>
               </div>
 
               <div
-                className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 pt-1"
+                className="no-scrollbar lg:flex-wrap -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 pt-1"
                 role="group"
                 aria-label="Filter by category"
               >
@@ -347,29 +381,27 @@ export function WalletApp() {
                   onToggleGrover={toggleGrover}
                 />
               </section>
-            </div>
-          </section>
+            </section>
 
-          <LedgerSection
-            chain={chain}
-            brokenBlocks={brokenBlocks}
-            firstBroken={firstBroken}
-            status={status}
-            onVerify={handleVerify}
-            onTamper={handleTamper}
-            onRebuild={handleRebuild}
-            onReset={handleReset}
-          />
+            <LedgerSection
+              chain={chain}
+              brokenBlocks={brokenBlocks}
+              firstBroken={firstBroken}
+              status={status}
+              onVerify={handleVerify}
+              onTamper={handleTamper}
+              onRebuild={handleRebuild}
+              onReset={handleReset}
+            />
 
-          <AboutSection />
+            <AboutSection />
+          </div>
         </main>
 
         <footer className="mt-10 border-t border-hairline pb-2 pt-4 text-[12px] leading-relaxed text-faint">
           All names, amounts and references are sample data made up for this demo.
         </footer>
       </div>
-
-      <TabBar />
 
       <FilterSheet
         open={sheetOpen}

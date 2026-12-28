@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { DEFAULT_FILTERS, SEED_TRANSACTIONS, filterTransactions } from '../lib/data.ts'
+
+function find(query, filters = {}) {
+  return filterTransactions(SEED_TRANSACTIONS, { ...DEFAULT_FILTERS, ...filters, query }).map(tx => tx.id)
+}
+
+test('dates combine with merchant names and amounts', () => {
+  for (const date of ['2026-12-09', '9/12/2026', '09-12-2026', '9 Dec', '09 December 2026']) {
+    assert.deepEqual(find('swiggy 483 ' + date), ['TX-1009'])
+  }
+  assert.deepEqual(find('swiggy 31/11/2026'), [])
+  assert.deepEqual(find('November'), find('2026-11'))
+  assert.deepEqual(find('blue tokai 450'), ['TX-1011', 'TX-1001'])
+})
+
+test('calendar boundaries include the full day and respect other filters', () => {
+  const day = { from: '2026-11-27', to: '2026-11-27' }
+  assert.deepEqual(find('', day), ['TX-1005'])
+  assert.deepEqual(find('', { ...day, type: 'credit' }), [])
+  assert.deepEqual(find('swiggy', { ...day, to: '2026-12-09' }), ['TX-1009', 'TX-1005'])
+})
