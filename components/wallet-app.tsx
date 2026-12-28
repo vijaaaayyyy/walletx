@@ -11,6 +11,8 @@ import {
   formatDate,
   transactionTerms,
   SORT_OPTIONS,
+  type CardSelection,
+  transactionsForCard,
   type Filters,
   type Transaction,
 } from '@/lib/data'
@@ -52,7 +54,9 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const [pageIndex, setPageIndex] = useState(0)
-  const rows = useMemo(() => filterTransactions(txs, filters), [txs, filters])
+  const [card, setCard] = useState<CardSelection>('all')
+  const accountRows = useMemo(() => transactionsForCard(txs, card), [txs, card])
+  const rows = useMemo(() => filterTransactions(accountRows, filters), [accountRows, filters])
   const pageCount = Math.ceil(rows.length / PAGE_SIZE)
   const page = Math.min(pageIndex, Math.max(0, pageCount - 1))
   const start = page * PAGE_SIZE
@@ -89,6 +93,7 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
 
   const resetFilters = useCallback(() => {
     setPageIndex(0)
+    setCard('all')
     setFilters({ ...DEFAULT_FILTERS })
   }, [])
 
@@ -236,14 +241,19 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
               <h1 id="wallet-title" className="text-[34px] font-bold leading-tight tracking-[-0.022em]">
                 Wallet
               </h1>
-              <p className="mt-0.5 text-[15px] text-muted-foreground">Transaction summary</p>
+              <p className="mt-0.5 text-[15px] text-muted-foreground">Select a demo card to view its payments</p>
             </div>
 
             <WalletCard
               moneyIn={totals.moneyIn}
               moneyOut={totals.moneyOut}
               matchCount={rows.length}
-              totalCount={txs.length}
+              selected={card}
+              onSelect={selection => {
+                setCard(selection)
+                setPageIndex(0)
+              }}
+              totalCount={accountRows.length}
               masked={masked}
               onToggleMasked={() => setMasked((value) => !value)}
             />
@@ -253,7 +263,7 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
 
           <div className="min-w-0">
             <section aria-label="Transaction search">
-              <h2 className="hidden text-[34px] font-bold leading-tight tracking-tight lg:block">Transaction history</h2>
+              <h2 className="hidden text-[34px] font-bold leading-tight tracking-tight lg:block">{card === 'all' ? 'Transaction history' : `${card === '8026' ? 'Debit' : 'Credit'} card · ${card}`}</h2>
               <p className="mt-1 mb-5 hidden text-sm text-muted-foreground lg:block">
                 Type a date like Dec 9 or combine it with a merchant, like Swiggy Dec 9.
               </p>
@@ -347,7 +357,7 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
                   ) : (
                     <span className="text-xs text-muted-foreground lg:hidden">Sep – Dec 2026</span>
                   )}
-                  {(activeSheetFilters || filters.query || filters.category !== 'all' || filters.sort !== 'newest') ? (
+                  {(card !== 'all' || activeSheetFilters || filters.query || filters.category !== 'all' || filters.sort !== 'newest') ? (
                     <button className="ml-auto py-2 font-medium text-brand-ink" onClick={resetFilters}>Reset all</button>
                   ) : null}
                 </div>
@@ -401,7 +411,7 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
                   <p role="status" aria-live="polite" className="text-[13px] text-faint">
                     {pageCount > 1 ? `${start + 1}–${start + pageRows.length} of ` : 'Showing '}
                     <span className="font-semibold tabular-nums text-muted-foreground">{rows.length}</span>
-                    {rows.length !== txs.length && ' matches'}
+                    {rows.length !== accountRows.length && (rows.length === 1 ? ' match' : ' matches')}
                   </p>
                 </div>
 
@@ -471,7 +481,7 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
       </div>
 
       <FilterSheet
-        transactions={txs}
+        transactions={accountRows}
         open={sheetOpen}
         filters={filters}
         resultCount={rows.length}

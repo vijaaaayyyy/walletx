@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DEFAULT_FILTERS, SEED_TRANSACTIONS, filterTransactions } from '../lib/data.ts'
+import { DEFAULT_FILTERS, SEED_TRANSACTIONS, filterTransactions, transactionsForCard } from '../lib/data.ts'
 
 function find(query, filters = {}) {
   return filterTransactions(SEED_TRANSACTIONS, { ...DEFAULT_FILTERS, ...filters, query }).map(tx => tx.id)
@@ -41,4 +41,19 @@ test('progressively narrow similar transactions across the full wallet', () => {
   assert.equal(find('Swiggy Dec').length, 8)
   assert.equal(find('Swiggy Dec 10').length, 3)
   assert.deepEqual(find('Swiggy Dec 10 450'), ['TX-1020'])
+})
+
+test('selecting a card scopes payment history independently of cash flow', () => {
+  const all = transactionsForCard(SEED_TRANSACTIONS, 'all')
+  const debit = transactionsForCard(all, '8026')
+  const credit = transactionsForCard(all, '4417')
+  assert.equal(all.length, 100)
+  assert.equal(debit.length, 22)
+  assert.equal(credit.length, 22)
+  assert.ok(credit.some(tx => tx.type === 'credit'))
+  assert.ok(credit.some(tx => tx.type === 'debit'))
+  const meals = txs => filterTransactions(txs, { ...DEFAULT_FILTERS, query: 'Swiggy Dec 10' }).map(tx => tx.amount)
+  assert.deepEqual(meals(debit), [450])
+  assert.deepEqual(meals(credit), [165])
+  assert.deepEqual(meals(all), [329, 450, 165])
 })

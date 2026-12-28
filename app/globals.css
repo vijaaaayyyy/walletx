@@ -208,3 +208,23 @@
     to { opacity: 1; transform: translateY(0); }
   }
 }
+
+.wallet-stack [data-card="all"] {
+  background: linear-gradient(125deg, #242e43, #101727 68%, #354059);
+}
+
+.wallet-stack [data-card="8026"] {
+  background: radial-gradient(ellipse at top right, #159c98, transparent 62%), linear-gradient(130deg, #024747, #075567);
+}
+
+.wallet-stack [data-card="4417"] {
+  background: radial-gradient(ellipse at top right, #9164db, transparent 62%), linear-gradient(130deg, #30175e, #402567);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wallet-front { animation: wallet-select 340ms ease-out; }
+  @keyframes wallet-select {
+    from { opacity: .45; translate: 0 -10px; rotate: -2deg; }
+    to { opacity: 1; translate: 0 0; rotate: 0deg; }
+  }
+}
