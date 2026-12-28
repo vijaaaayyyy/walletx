@@ -421,8 +421,23 @@ export function WalletApp({ hiddenIds, vaultButton }: { hiddenIds: string[]; vau
         </main>
         </LedgerAccess>
 
-        <footer className="mt-10 border-t border-hairline pb-2 pt-4 text-[12px] leading-relaxed text-faint">
-          All names, amounts and references are sample data made up for this demo.
+        <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pb-2 pt-5">
+          <div className="text-sm text-muted-foreground">
+            Built by{' '}
+            <a
+              href="https://github.com/vijaaaayyyy"
+              className="font-semibold text-brand-ink underline-offset-4 hover:underline"
+            >
+              Vijay Peddinti (VJ)
+            </a>
+            <p className="mt-1 text-xs leading-relaxed">All sample names, amounts and references are fictional.</p>
+          </div>
+          <a
+            href="https://github.com/vijaaaayyyy/walletx"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-soft px-4 text-sm font-medium text-brand-ink hover:underline"
+          >
+            WalletX on GitHub <span aria-hidden="true">↗</span>
+          </a>
         </footer>
       </div>
 
